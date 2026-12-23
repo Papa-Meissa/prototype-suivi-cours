@@ -50,6 +50,15 @@ insert into creneaux (affectation_id, jour, debut, fin, salle_id, publie)
  select md5(niv || grp || mod || fil)::uuid, j - 35 + k + 7 * i, deb, d.fin, r.id, true
  from d cross join lun join salles r on r.nom = salle and r.lieu = d.lieu, lateral generate_series(0, ceil(vol / (extract(epoch from d.fin - deb) / 3600))::int - 1) i where deb is not null;
 
+create temp table e as select c.id, c.jour, m.intitule as mod, c.affectation_id, c.salle_id, lun.j from creneaux c join lun on true join affectations a on a.id = c.affectation_id join modules m on m.id = a.module_id
+  join groupes g on g.id = a.groupe_id and g.nom = 'GROUPE A' join niveaux n on n.id = g.niveau_id and n.code = 'L1';
+update creneaux set statut = 'DEPROGRAMME', motif = 'professeur en déplacement' where id = (select id from e where mod = 'COMPTABILITE GENERALE' and jour = j + 7);
+insert into creneaux (affectation_id, jour, debut, fin, salle_id, type, publie) select affectation_id, j + 12, '08:00', '11:00', salle_id, 'RATTRAPAGE', true from e where mod = 'COMPTABILITE GENERALE' and jour = j + 7;
+update creneaux set jour_initial = jour, debut_initial = debut, jour = jour + 2, debut = '14:00', fin = '17:00' where id = (select id from e where mod = 'ANGLAIS DES AFFAIRES' and jour = j + 9);
+update creneaux set type = 'EVALUATION' where id = (select id from e where mod = 'INFORMATIQUE DE GESTION' and jour = j + 10);
+update creneaux set type = 'EXAMEN' where id = (select id from e where mod = 'INTRODUCTION AU DROIT' and jour = j + 28);
+drop table e;
+
 insert into disponibilites (prof_id, plages, note, par_prof) select md5('prof' || nom)::uuid, p::jsonb, note, true from (values
  ('MENSAH','[{"j":2,"d":"08:00","f":"17:00"},{"j":3,"d":"08:00","f":"14:00"}]','Pas de cours le vendredi à Dakar.'),
  ('KOUADIO','[{"j":1,"d":"08:00","f":"14:00"},{"j":4,"d":"08:00","f":"14:00"}]',''),
@@ -73,5 +82,6 @@ insert into seances (affectation_id, semaine, jour, type, heures, contenu, objec
 insert into semaines (niveau_id, semaine, statut) select md5('niveauL1')::uuid, j - 35 + 7 * i, case when i < 3 then 'VERIFIEE' when i = 3 then 'A_CORRIGER' else 'SOUMISE' end from lun, generate_series(0, 4) i;
 update semaines set commentaire = 'Préciser le motif de l''annulation du cours de logistique.' where statut = 'A_CORRIGER';
 insert into exercices (affectation_id, type, titre, consigne, echeance, par_prof) select md5('L1' || 'GROUPE A' || m || f)::uuid, t, ti, co, current_date + e, true from (values
- ('COMPTABILITE GENERALE','CG-BAF','DEVOIR','Dresser le bilan d''une petite entreprise','Travail individuel, à rendre en début de séance.',6),('ANGLAIS DES AFFAIRES','CG-BAF, MC, TL-CI','EXERCICE','Écrire un message de prise de rendez-vous','Dix lignes au maximum.',9),('INTRODUCTION AU DROIT','CG-BAF, MC, TL-CI','DEVOIR','Commenter une décision de justice','Par groupes de trois.',13)) v(m, f, t, ti, co, e);
+ ('COMPTABILITE GENERALE','CG-BAF','DEVOIR','Dresser le bilan d''une petite entreprise','Travail individuel, à rendre en début de séance.',6),('ANGLAIS DES AFFAIRES','CG-BAF, MC, TL-CI','EXERCICE','Écrire un message de prise de rendez-vous','Dix lignes au maximum.',9),('INTRODUCTION AU DROIT','CG-BAF, MC, TL-CI','DEVOIR','Commenter une décision de justice','Par groupes de trois.',13),
+ ('COMPTABILITE GENERALE','CG-BAF','EXERCICE','Classer dix opérations en charges et produits','Entraînement, sans note.',null),('INTRODUCTION AU DROIT','CG-BAF, MC, TL-CI','SUPPORT','Plan du cours','Les six chapitres du module.',null)) v(m, f, t, ti, co, e);
 drop table d, c, lun;

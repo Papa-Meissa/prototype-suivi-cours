@@ -2,7 +2,7 @@
 // Shared by serveur-local.mjs (Node) and the prototype (browser). Invented accounts, any password.
 export const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 export const comptes = { admin: 1, programmation: 2, assistant: 3, direction: 4 };
-export const FICHIERS = ["schema.sql", "migration-2026-12-22-trois-espaces.sql", "migration-2026-12-22-programmation-auto.sql", "migration-2026-12-23-cumuls.sql", "migration-2026-12-23-volume-commun.sql"];
+export const FICHIERS = ["schema.sql", "migration-2026-12-22-trois-espaces.sql", "migration-2026-12-22-programmation-auto.sql", "migration-2026-12-23-cumuls.sql", "migration-2026-12-23-volume-commun.sql", "migration-2026-12-23-classes-etudiant.sql"];
 export const noms = {};                                                  // account name shown, "Test <account>" by default
 export async function creerBase(db, scripts) {
   await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth; grant usage on schema auth to anon, authenticated;
