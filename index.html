@@ -138,11 +138,12 @@ async function demarrerBase() {
   const db = await PGlite.create({ loadDataDir: archive }); await db.exec(exemples); api = await serveur(db);
 }
 async function appel(adresse, init = {}) {
-  const u = new URL(adresse.url || adresse), h = Object.fromEntries(new Headers(init.headers)), corps = init.body ? JSON.parse(init.body) : null;
+  const u = new URL(adresse.url || adresse), h = Object.fromEntries(new Headers(init.headers)), corps = !init.body ? null : typeof init.body === "string" ? JSON.parse(init.body) : init.body;
   const [statut, r] = u.pathname.startsWith("/functions/") ? [200, { erreur: "La création de comptes est désactivée dans le prototype." }] : await api.repondre(init.method || "GET", u, h, corps) || [404, { message: "absent" }];
   return new Response(r === undefined ? null : JSON.stringify(r), { status: statut, headers: { "Content-Type": "application/json" } });
 }
-window.DEMO = { get ecole() { return ecole; }, habiller, fetch: appel, options: { global: { fetch: appel }, auth: { storageKey: "demo", autoRefreshToken: false, detectSessionInUrl: false,
+const liens = {}, fichier = c => liens[c] ??= api.fichiers.has(c) ? URL.createObjectURL(api.fichiers.get(c)) : "#";   // files joined during the demonstration
+window.DEMO = { fichier, get ecole() { return ecole; }, habiller, fetch: appel, options: { global: { fetch: appel }, auth: { storageKey: "demo", autoRefreshToken: false, detectSessionInUrl: false,
   storage: { getItem: k => stock[k] ?? null, setItem: (k, v) => { stock[k] = v; }, removeItem: k => { delete stock[k]; } } } } };
 
 // ---------------------------------------------------------------- les cinq espaces

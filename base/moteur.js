@@ -2,12 +2,17 @@
 // Shared by serveur-local.mjs (Node) and the prototype (browser). Invented accounts, any password.
 export const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 export const comptes = { admin: 1, programmation: 2, assistant: 3, direction: 4 };
-export const FICHIERS = ["schema.sql", "migration-2026-12-22-trois-espaces.sql", "migration-2026-12-22-programmation-auto.sql", "migration-2026-12-23-cumuls.sql", "migration-2026-12-23-volume-commun.sql", "migration-2026-12-23-classes-etudiant.sql"];
+export const FICHIERS = ["schema.sql", "migration-2026-12-22-trois-espaces.sql", "migration-2026-12-22-programmation-auto.sql", "migration-2026-12-23-cumuls.sql", "migration-2026-12-23-volume-commun.sql", "migration-2026-12-23-classes-etudiant.sql", "migration-2026-12-23-fichiers.sql"];
 export const noms = {};                                                  // account name shown, "Test <account>" by default
 export async function creerBase(db, scripts) {
   await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth; grant usage on schema auth to anon, authenticated;
   create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}');
-  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;`);
+  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
+  create schema storage; grant usage on schema storage to anon, authenticated;
+  create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets, name text, unique (bucket_id, name));
+  alter table storage.objects enable row level security; grant select, insert, update, delete on storage.objects to anon, authenticated;
+  create function storage.allow_only_operation(o text) returns boolean language sql stable as $$ select coalesce(current_setting('storage.operation', true) = o, false) $$;`);
   for (const s of scripts) await db.exec(s);
   for (const [k, n] of Object.entries(comptes)) await db.query("insert into auth.users values ($1,$2,$3)", [id(n), k + "@test.localhost", { nom: noms[k] || "Test " + k }]);
   await db.exec("update profils set role=upper(split_part(email,'@',1)) where role<>'ADMIN'");
@@ -71,10 +76,24 @@ function session(email) {
   const exp = Math.floor(Date.now() / 1000) + 86400, user = { id: id(n), aud: "authenticated", email };
   return { access_token: `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: id(n), exp, role: "authenticated" })}.x`, token_type: "bearer", expires_in: 86400, expires_at: exp, refresh_token: "x", user };
 }
+// files: rows follow the real rules, contents stay in memory
+const fichiers = new Map();
+async function stockage(methode, u, corps, uid) {
+  if (methode === "DELETE") return seul(async () => {
+    await db.exec("set storage.operation='object.delete_many'");
+    try { const l = await requete(uid, "delete from storage.objects where bucket_id='documents' and name = any($1::text[]) returning name", [corps.prefixes]); l.forEach(x => fichiers.delete(x.name)); return l; } finally { await db.exec("set storage.operation=''"); }
+  });
+  const chemin = decodeURIComponent(u.pathname.split("/").pop()), f = [...corps.values()].find(x => typeof x !== "string");
+  await seul(() => requete(uid, "insert into storage.objects (bucket_id, name) values ('documents', $1)", [chemin]));
+  fichiers.set(chemin, f); return { Key: "documents/" + chemin };
+}
 // u : URL ; h : request headers in lower case ; corps : parsed body. Returns [status, body], or null when it is not a Supabase address.
 async function repondre(methode, u, h, corps) {
   if (u.pathname === "/auth/v1/token") { const s = session(corps.email); return s ? [200, s] : [400, { message: "Invalid login credentials" }]; }
   if (u.pathname === "/auth/v1/logout") return [204];
+  if (u.pathname.startsWith("/storage/v1/object/documents")) {
+    try { return [200, await stockage(methode, u, corps, lire(h.authorization || ""))]; } catch (e) { return [400, { statusCode: "403", error: "Unauthorized", message: e.message }]; }
+  }
   if (!u.pathname.startsWith("/rest/v1/")) return null;
   try {
     let r = await seul(() => rest({ method: methode, headers: h }, u, corps, lire(h.authorization || "")));
@@ -82,5 +101,5 @@ async function repondre(methode, u, h, corps) {
     return [200, r];
   } catch (e) { console.log(methode, u.pathname + u.search, e.message); return [400, { code: e.code, message: e.message }]; }
 }
-return { repondre, session };
+return { repondre, session, fichiers };
 }
