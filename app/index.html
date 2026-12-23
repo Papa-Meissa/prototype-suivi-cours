@@ -1,0 +1,1387 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>if (!parent.DEMO) location.replace("../?page=" + encodeURIComponent(location.pathname.split("/").pop() + location.search + location.hash)); else parent.DEMO.habiller(document);</script>
+<title>Suivi des cours</title>
+<script src="lib/supabase.js"></script>
+<script src="lib/exceljs.min.js"></script>
+<script src="dispo.js"></script>
+<script src="cumul.js"></script>
+<style>
+
+  :root { --marine:#1d4a3f; --marine-2:color-mix(in srgb, var(--marine) 86%, #fff); --rouge:#b4621a;
+          --papier:color-mix(in srgb, var(--marine) 5%, #fff); --panel:#fff; --encre:#22292c; --gris:#565f64; --trait:color-mix(in srgb, var(--marine) 16%, #fff); --champ:color-mix(in srgb, var(--marine) 24%, #fff); --teinte:color-mix(in srgb, var(--marine) 8%, #fff);
+          --ok:#1c6b43; --ok-bg:#e3f1e8; --err:#b42420; --err-bg:#fbe9e8;
+          --muted:var(--gris); --g:24px; --logo:150px;
+          --ombre:0 0 0 1px color-mix(in srgb, var(--marine) 6%, transparent), 0 1px 2px -1px color-mix(in srgb, var(--marine) 8%, transparent), 0 4px 12px -6px color-mix(in srgb, var(--marine) 12%, transparent);
+          --sortie:cubic-bezier(.16,1,.3,1); --douce:cubic-bezier(.2,.8,.2,1); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--papier); color:var(--encre); font:15px/1.5 "Archivo", "Segoe UI", Arial, sans-serif; }
+  :focus-visible { outline:2px solid var(--rouge); outline-offset:2px; }
+
+  /* En-tête blanc avec le logo ; liseré rouge sous le logo puis marine, comme les soulignements du logo */
+  header { background:#fff; display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px; padding:10px var(--g);
+           border-bottom:4px solid; border-image:linear-gradient(90deg, var(--rouge) calc(var(--g) + var(--logo)), var(--marine) calc(var(--g) + var(--logo))) 1; }
+  .logo { width:var(--logo); aspect-ratio:430/135; background:var(--logo-img) center/contain no-repeat; flex:none; }
+  header h1 { margin:0; padding-left:20px; border-left:1px solid var(--trait); font-size:17px; font-weight:700; font-stretch:112%; color:var(--marine); line-height:1.25; }
+  #entete { margin-left:auto; display:flex; align-items:center; gap:14px; }
+  .qui { display:flex; flex-direction:column; text-align:right; font-size:13px; color:var(--gris); line-height:1.3; }
+  .qui b { color:var(--encre); font-weight:600; }
+  header button { font:inherit; font-size:13px; font-weight:500; background:#fff; color:var(--marine); border:1px solid var(--champ); border-radius:8px; padding:6px 12px; cursor:pointer; }
+  header button:hover { border-color:var(--marine); }
+  header button { transition:border-color 150ms, transform 120ms var(--douce); } header button:active { transform:scale(.97); }
+  body[data-ecran="auth"] header { display:none; }
+
+  /* the menu stays at the top while scrolling; a shadow appears once it covers the page */
+  nav { position:sticky; top:0; z-index:20; display:flex; gap:2px; padding:0 calc(var(--g) - 8px); background:var(--marine); overflow-x:auto; transition:box-shadow 200ms var(--douce); }
+  nav.colle { box-shadow:0 8px 18px -10px #10151aa6; }
+  nav button { border:0; background:none; padding:14px 16px; font:inherit; font-weight:500; color:#ffffffbf; cursor:pointer; white-space:nowrap; position:relative; transition:color 150ms; }
+  nav button:hover { color:#fff; }
+  nav button.on { color:#fff; font-weight:600; }
+  .sous { display:flex; gap:4px; border-bottom:1px solid var(--trait); margin-bottom:16px; overflow-x:auto; overflow-y:hidden; }
+  .sous button { border:0; background:none; padding:10px 12px; font:inherit; color:var(--gris); cursor:pointer; white-space:nowrap; position:relative; transition:color 150ms; }
+  .sous button:hover { color:var(--marine); }
+  .sous button.on { color:var(--marine); font-weight:600; }
+  /* active tab: the red underline of the logo, drawn from the centre of the chosen tab */
+  nav button::after, .sous button::after { content:""; position:absolute; left:10px; right:10px; bottom:0; height:3px; border-radius:3px 3px 0 0;
+    background:var(--rouge); transform:scaleX(0); transition:transform 220ms var(--douce); }
+  nav button.on::after, .sous button.on::after { transform:scaleX(1); }
+
+  main { max-width:1200px; margin:0 auto; padding:24px var(--g); }
+  .ecran, .onglet { display:none; } .ecran.on, .onglet.on { display:block; }
+  .panel { background:var(--panel); box-shadow:var(--ombre); border-radius:12px; padding:18px 20px; margin-bottom:16px; }
+  .row { display:flex; flex-wrap:wrap; gap:12px; align-items:end; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:13px; font-weight:500; color:var(--gris); }
+  input, select, textarea { font:inherit; font-weight:400; color:var(--encre); padding:8px 10px; border:1px solid var(--champ); border-radius:8px; background:#fff; min-width:0; }
+  input:focus, select:focus, textarea:focus { outline:none; border-color:var(--marine); box-shadow:0 0 0 3px color-mix(in srgb, var(--marine) 15%, transparent); }
+  input, select, textarea { transition:border-color 150ms, box-shadow 150ms; }
+  input:disabled, select:disabled, textarea:disabled { background:color-mix(in srgb, var(--marine) 4%, #fff); color:#22292c; }
+  textarea { resize:vertical; min-height:60px; }
+  .btn { font:inherit; font-size:14px; font-weight:600; padding:9px 16px; border-radius:8px; border:1px solid var(--marine); background:var(--marine); color:#fff; cursor:pointer; }
+  .btn:hover { background:var(--marine-2); }
+  .btn.sec { background:#fff; color:var(--marine); border-color:var(--champ); }
+  .btn.sec:hover { border-color:var(--marine); }
+  .btn.del { background:#fff; color:var(--err); border-color:#e8b4b2; }
+  .btn.del:hover { border-color:var(--err); background:var(--err-bg); }
+  .btn.petit { padding:5px 10px; font-size:13px; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .btn { transition:background-color 150ms, border-color 150ms, color 150ms, transform 120ms var(--douce); }
+  .btn:active:not(:disabled) { transform:scale(.97); }
+  .msg { padding:10px 14px; border-radius:8px; margin-top:12px; display:none; white-space:pre-line; font-size:14px; }
+  .msg.ok { display:block; background:var(--ok-bg); color:var(--ok); }
+  .msg.err { display:block; background:var(--err-bg); color:var(--err); }
+  .msg.ok, .msg.err { animation:apparait 240ms var(--sortie); }
+  .statut { display:inline-block; padding:3px 10px; border-radius:20px; font-size:12px; font-weight:600; }
+  .st-BROUILLON { background:#fff; color:#565f64; box-shadow:inset 0 0 0 1px var(--champ); } .st-SOUMISE { background:color-mix(in srgb, var(--marine) 12%, #fff); color:var(--marine); }
+  .st-VERIFIEE { background:var(--ok-bg); color:var(--ok); } .st-A_CORRIGER { background:var(--err-bg); color:var(--err); }
+  .bandeau { margin-top:16px; padding:14px 16px; border-radius:10px; background:var(--teinte); }
+  .bandeau > b:first-child { font-size:17px; font-stretch:112%; color:var(--marine); margin-right:6px; }
+  .carte { box-shadow:var(--ombre); transition:box-shadow 150ms var(--douce); border-radius:12px; padding:16px 18px; margin-top:12px; background:#fff; }
+  #s-cartes .carte:focus-within { box-shadow:0 0 0 2px var(--marine), 0 10px 24px -12px color-mix(in srgb, var(--marine) 30%, transparent); }
+  .carte.bad, #s-cartes .carte.bad { box-shadow:0 0 0 2px var(--err); }
+  .carte.annule { opacity:.7; }
+  .carte h3 { margin:0 0 2px; font-size:15px; font-weight:600; color:var(--marine); }
+  .meta { font-size:13px; color:var(--gris); margin-bottom:10px; } .meta b { color:var(--encre); }
+  .grille { display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:10px 12px; }
+  .g2 { grid-column:span 2; } .g3 { grid-column:span 3; }
+  .alerte { color:var(--err); font-size:13px; margin-top:6px; }
+  .bloc-titre { display:flex; align-items:center; gap:12px; margin:28px 0 2px; font-size:15px; font-weight:700; font-stretch:112%; color:var(--marine); }
+  .bloc-titre::after { content:""; flex:1; height:1px; background:var(--trait); }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th, td { border-bottom:1px solid var(--trait); padding:8px; text-align:left; vertical-align:middle; }
+  tr:hover > td { background:color-mix(in srgb, var(--marine) 3%, #fff); }
+  th { background:var(--teinte); color:var(--marine); font-weight:600; white-space:nowrap; }
+  td input, td select { width:100%; padding:5px 6px; }
+  #c-liste td input[data-c], #c-liste td select, #p-table td select { min-width:150px; }
+  #p-table td input:not([type=checkbox]) { min-width:110px; }
+  .scroll { overflow-x:auto; }
+  .vide { color:var(--gris); padding:28px 4px; text-align:center; }
+  .centre { max-width:440px; margin:40px auto; }
+  .lien { background:none; border:0; color:var(--marine); text-decoration:underline; cursor:pointer; font:inherit; padding:0; }
+  .chk { display:inline-flex; flex-direction:row; align-items:center; gap:4px; margin-right:8px; color:var(--encre); font-weight:400; }
+
+  /* Écran de connexion : à gauche le parcours sur fond marine (liseré rouge du logo), à droite la carte de connexion */
+  #e-auth.on { display:grid; grid-template-columns:minmax(0, 1.15fr) minmax(400px, 1fr); min-height:100vh; }
+  .vitrine { display:flex; flex-direction:column; justify-content:center; gap:40px; padding:56px clamp(28px, 6vw, 96px); background:var(--marine); color:#fff; }
+  .plaque { align-self:flex-start; padding:12px 16px; border-radius:12px; background:#fff; }
+  .plaque .logo { width:168px; }
+  .vitrine h2 { margin:0; font-size:clamp(44px, 5.2vw, 76px); line-height:.95; font-weight:800; font-stretch:125%; }
+  .vitrine .sous-titre { margin:16px 0 0; max-width:36ch; font-size:17px; color:#ffffffc4; }
+  .trait { display:block; max-width:380px; height:4px; margin-top:26px; border-radius:2px; background:linear-gradient(90deg, var(--rouge) 0 34%, #ffffff2e 34%); transform-origin:0 50%; }
+  .etapes { margin:0; padding:0; list-style:none; display:grid; gap:16px; max-width:50ch; counter-reset:e; }
+  .etapes li { display:grid; grid-template-columns:34px minmax(0,1fr); gap:14px; align-items:center; color:#ffffffd6; }
+  .etapes li::before { counter-increment:e; content:counter(e); display:grid; place-items:center; width:34px; height:34px; border-radius:50%; font-weight:700; color:#fff; box-shadow:inset 0 0 0 1px #ffffff47; }
+  .etapes b { color:#fff; font-weight:600; }
+  #e-auth .centre { align-self:center; width:min(420px, calc(100% - 48px)); margin:48px auto; padding:28px 32px 22px; box-shadow:0 24px 48px -24px #10151a73, var(--ombre); }
+  .espaces { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-bottom:18px; }
+  @media (max-width:480px) { .espaces { grid-template-columns:1fr; } }
+  .espaces > * { display:block; padding:10px; border:1px solid var(--champ); border-radius:10px; background:#fff; color:var(--marine); font:inherit; font-size:13px; line-height:1.3; text-align:left; text-decoration:none; cursor:pointer; transition:border-color 150ms, background-color 150ms; }
+  .espaces > *:hover, .espaces [aria-pressed=true] { border-color:var(--marine); } .espaces [aria-pressed=true] { background:var(--teinte); }
+  .espaces b, .espaces span { display:block; } .espaces span { margin-top:2px; font-size:12px; color:var(--gris); }
+  #menu a { margin-left:auto; align-self:center; padding:14px 16px; color:#fff; font-weight:500; white-space:nowrap; }
+  #e-auth form .btn[type=submit] { width:100%; padding:11px; }
+
+  /* Espace professeur : une colonne, grandes zones à toucher, texte 16 px (pas de zoom sur iPhone) */
+  #e-prof main { max-width:560px; padding-top:20px; }
+  #e-prof h2 { margin:0 0 4px; font-size:21px; font-weight:700; font-stretch:112%; color:var(--marine); }
+  #e-prof .intro { margin:0 0 16px; color:var(--gris); font-size:14px; }
+  #e-prof label { margin-top:14px; }
+  #e-prof input, #e-prof select, #e-prof textarea { font-size:16px; }
+  #e-prof .question { margin:22px 0 0; font-weight:600; color:var(--marine); }
+  .choix { display:block; width:100%; text-align:left; font:inherit; background:#fff; border:1px solid var(--trait); border-radius:12px; padding:12px 14px; margin-top:10px; cursor:pointer; }
+  .choix:hover { border-color:var(--marine); box-shadow:0 0 0 1px var(--marine) inset; }
+  .choix { transition:border-color 150ms, box-shadow 150ms, transform 120ms var(--douce); animation:monte 280ms var(--sortie) backwards; animation-delay:calc(var(--i, 0) * 45ms); }
+  .choix:active { transform:scale(.98); }
+  #pf-corps .carte { animation:monte 300ms var(--sortie) backwards; }
+  .choix b { display:block; color:var(--marine); font-size:16px; }
+  .choix span { display:block; font-size:13px; color:var(--gris); }
+  .choix em { display:block; margin-top:4px; font-style:normal; font-size:13px; font-weight:600; color:var(--ok); }
+  .duo { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:0 12px; }
+  .btn.large { width:100%; padding:13px; font-size:16px; margin-top:18px; }
+  .envoye { margin-top:16px; padding:18px; border-radius:12px; background:var(--ok-bg); color:var(--ok); }
+  .envoye b { display:block; font-size:18px; margin-bottom:4px; }
+  .envoye { display:flex; gap:14px; align-items:flex-start; animation:pop 340ms var(--sortie); }
+  .coche { flex:none; width:44px; height:44px; fill:none; stroke:var(--ok); stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+  .coche circle { stroke-dasharray:145; stroke-dashoffset:145; animation:trace 520ms var(--douce) 80ms forwards; }
+  .coche path { stroke-dasharray:32; stroke-dashoffset:32; animation:trace 300ms var(--sortie) 460ms forwards; }
+
+  /* ---------------------------------------------------------------- mouvement
+     Daily tool: short, quiet motion that shows what changed. Arrivals ease out (--sortie), state changes use --douce. */
+  @keyframes monte { from { opacity:0; transform:translateY(10px); } }
+  @keyframes glisse { from { opacity:0; transform:translateY(4px); } }
+  @keyframes fondu { from { opacity:0; } }
+  @keyframes apparait { from { opacity:0; transform:translateY(-4px); filter:blur(3px); } }
+  @keyframes pop { from { opacity:.3; transform:scale(.9); filter:blur(2px); } }
+  @keyframes vitrine { from { opacity:0; transform:translateY(16px); filter:blur(6px); } }
+  @keyframes trait { from { transform:scaleX(0); } }
+  @keyframes trace { to { stroke-dashoffset:0; } }
+  @keyframes balaye { from { background-position:100% 0; } to { background-position:0 0; } }
+  @keyframes progres { from { transform:scaleX(0); } to { transform:scaleX(1); } }
+
+  .ecran.on { animation:fondu 240ms var(--douce) backwards; }
+  .onglet.on { animation:glisse 180ms var(--sortie) backwards; }
+  /* a newly loaded week: cards arrive one after another (capped so a long week is not slow) */
+  .entre .carte, .entre .bloc-titre { animation:monte 300ms var(--sortie) backwards; animation-delay:calc(min(var(--i, 0), 12) * 28ms); }
+  .statut.change { animation:pop 360ms var(--sortie); }
+  /* loading: content dims, a red segment runs along the top */
+  .charge { position:relative; }
+  .charge > * { opacity:.45; pointer-events:none; transition:opacity 150ms; }
+  .charge::before { content:""; position:absolute; z-index:1; top:0; left:0; right:0; height:3px; border-radius:3px;
+    background:linear-gradient(90deg, transparent 0 35%, var(--rouge) 35% 65%, transparent 65%) 0 0 / 300% 100%; animation:balaye 1.1s linear infinite; }
+
+  /* login: one orchestrated entrance per visit (logo, title, red line, the three steps, the card) */
+  #e-auth.on .vitrine > :not(.etapes), #e-auth.on .etapes li { animation:vitrine 640ms var(--sortie) backwards; animation-delay:calc(var(--d, 0) * 80ms); }
+  #e-auth.on .trait { animation:trait 820ms var(--sortie) 340ms backwards; }
+  #e-auth.on .centre { animation:vitrine 640ms var(--sortie) 160ms backwards; }
+
+  /* the week's buttons follow at the bottom once the real ones have scrolled away */
+  #o-saisie { padding-bottom:76px; }
+  #barre { position:fixed; left:50%; bottom:16px; z-index:30; width:min(1152px, calc(100vw - 32px)); display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px;
+    padding:10px 12px 10px 18px; border-radius:14px; background:var(--marine); color:#fff; box-shadow:0 18px 40px -16px #10151ab3;
+    transform:translate(-50%, calc(100% + 28px)); visibility:hidden; transition:transform 180ms var(--douce), visibility 0s 180ms; }
+  #barre.on { transform:translate(-50%, 0); visibility:visible; transition:transform 300ms var(--sortie), visibility 0s; }
+  #barre .titre { font-weight:700; font-stretch:112%; }
+  #barre .actions { margin-left:auto; display:flex; gap:8px; }
+  #barre .btn { background:#fff; color:var(--marine); border-color:#fff; }
+  #barre .btn:hover { background:var(--teinte); }
+  #barre .btn.del { background:transparent; color:#fff; border-color:#ffffff73; }
+  #barre .btn.del:hover { border-color:#fff; }
+  body.barre-on { --decal:76px; }
+
+  #haut { position:fixed; right:20px; bottom:calc(20px + var(--decal, 0px)); z-index:25; width:44px; height:44px; display:grid; place-items:center; border:0; border-radius:50%;
+    background:#fff; color:var(--marine); box-shadow:0 8px 20px -8px #10151a80, var(--ombre); cursor:pointer;
+    opacity:0; transform:scale(.9); visibility:hidden; transition:opacity 160ms, transform 160ms var(--douce), bottom 300ms var(--sortie), visibility 0s 160ms; }
+  #haut.on { opacity:1; transform:none; visibility:visible; transition:opacity 220ms, transform 220ms var(--sortie), bottom 300ms var(--sortie), visibility 0s; }
+  #haut:active { transform:scale(.94); }
+  #haut svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+
+  /* a message whose own place is off screen is repeated here for a few seconds */
+  #annonce { position:fixed; left:50%; bottom:calc(24px + var(--decal, 0px)); z-index:40; max-width:min(560px, calc(100vw - 32px)); padding:12px 16px; border-radius:10px;
+    font-size:14px; white-space:pre-line; background:#fff; color:var(--encre); box-shadow:0 14px 34px -14px #10151a73, var(--ombre);
+    opacity:0; transform:translate(-50%, 8px); pointer-events:none; transition:opacity 160ms var(--douce), transform 160ms var(--douce); }
+  #annonce.on { opacity:1; transform:translate(-50%, 0); pointer-events:auto; transition-duration:260ms; transition-timing-function:var(--sortie); }
+  #annonce.ok { background:var(--ok-bg); color:var(--ok); } #annonce.err { background:var(--err-bg); color:var(--err); }
+
+  /* reading progress of the page, on the top edge of the menu */
+  @supports (animation-timeline: scroll()) {
+    nav::before { content:""; position:absolute; top:0; left:0; right:0; height:2px; background:var(--rouge); transform-origin:0 50%; transform:scaleX(0);   /* stays hidden when the page cannot scroll */
+      animation:progres auto linear both; animation-timeline:scroll(root); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; animation-delay:0s !important;
+      transition-duration:.01ms !important; transition-delay:0s !important; scroll-behavior:auto !important; }
+    nav::before { display:none; }
+  }
+
+  @media (max-width:900px) {
+    #e-auth.on { grid-template-columns:minmax(0, 1fr); align-content:start; }
+    .vitrine { gap:20px; padding:36px 20px 80px; }
+    .etapes { display:none; }
+    #e-auth .centre { margin:-56px auto 32px; width:calc(100% - 32px); }
+  }
+
+  @media (max-width:720px) {
+    :root { --g:16px; --logo:96px; }
+    header { gap:8px 10px; } #entete { gap:10px; } .qui { font-size:12px; } header button { font-size:12px; padding:5px 9px; }
+    header h1 { order:3; flex-basis:100%; border-left:0; padding-left:0; font-size:15px; }
+    .grille { grid-template-columns:repeat(2, minmax(0,1fr)); } .g2, .g3 { grid-column:span 2; }
+    #e-auth .centre { padding:24px 20px 18px; }
+    #barre { bottom:0; width:100vw; border-radius:14px 14px 0 0; padding:10px 14px; } #barre .titre { flex-basis:100%; font-size:13px; }
+    #barre .actions { margin-left:0; flex-wrap:wrap; } body.barre-on { --decal:110px; }
+  }
+</style>
+<style>@font-face { font-family:Archivo; src:url(lib/Archivo.ttf); font-weight:100 900; font-stretch:62% 125%; }</style>
+</head>
+<body>
+<header>
+  <div class="logo" role="img" aria-label="Logo de l'établissement"></div>
+  <h1>Suivi des cours</h1>
+  <div id="entete" style="display:none"><span class="qui" id="qui"></span><button id="deconnexion">Se déconnecter</button></div>
+</header>
+
+<!-- ================================================================ connexion -->
+<div class="ecran" id="e-auth">
+  <aside class="vitrine">
+    <div class="plaque"><div class="logo" role="img" aria-label="Logo de l'établissement"></div></div>
+    <div style="--d:1">
+      <h2>Suivi des cours</h2>
+      <p class="sous-titre">Programmation, suivi des cours et espace étudiant.</p>
+      <span class="trait" aria-hidden="true"></span>
+    </div>
+    <ol class="etapes">
+      <li style="--d:3"><span><b>La programmation</b> crée l'emploi du temps et le publie.</span></li>
+      <li style="--d:4"><span><b>Professeurs, assistants et direction</b> suivent les cours de la semaine.</span></li>
+      <li style="--d:5"><span><b>L'étudiant</b> voit son planning, les cours déprogrammés et les exercices.</span></li>
+    </ol>
+  </aside>
+  <div class="centre panel">
+    <div class="espaces" role="group" aria-label="Choisir un espace">
+      <button type="button" data-espace="suivi" aria-pressed="true"><b>Suivi des cours</b><span>Assistants et direction</span></button>
+      <button type="button" data-espace="programmation" aria-pressed="false"><b>Programmation</b><span>Emplois du temps</span></button>
+      <a href="etudiant.html"><b>Étudiant</b><span>Sans compte</span></a>
+    </div>
+    <div class="sous"><button class="on" data-auth="connexion">Connexion</button><button data-auth="inscription">Créer un compte</button></div>
+    <form id="f-connexion">
+      <label>E-mail<input type="email" id="c-email" required autocomplete="username"></label><br>
+      <label>Mot de passe<input type="password" id="c-mdp" required autocomplete="current-password"></label><br>
+      <button class="btn" type="submit">Se connecter</button>
+      <p style="font-size:13px;color:var(--muted)">Mot de passe oublié : demander à la direction de le réinitialiser.</p>
+    </form>
+    <form id="f-inscription" style="display:none">
+      <label>Nom complet<input id="i-nom" required></label><br>
+      <label>E-mail<input type="email" id="i-email" required autocomplete="username"></label><br>
+      <label>Mot de passe (8 caractères minimum)<input type="password" id="i-mdp" required minlength="8" autocomplete="new-password"></label><br>
+      <label>Confirmer le mot de passe<input type="password" id="i-mdp2" required minlength="8" autocomplete="new-password"></label><br>
+      <button class="btn" type="submit">Créer mon compte</button>
+      <p style="font-size:13px;color:var(--muted)">Le compte devra être validé par la direction avant de pouvoir saisir.</p>
+    </form>
+    <div id="m-auth" class="msg"></div>
+  </div>
+</div>
+
+<div class="ecran" id="e-attente">
+  <div class="centre panel">
+    <h2 style="margin-top:0">Compte en attente de validation</h2>
+    <p>Votre compte est créé. La direction doit vous attribuer un rôle et vos niveaux avant que vous puissiez saisir.</p>
+    <button class="btn sec" id="actualiser">Actualiser</button>
+  </div>
+</div>
+
+<!-- ================================================================ espace professeur (lien personnel) -->
+<div class="ecran" id="e-prof">
+  <main>
+    <h2 id="pf-bonjour">Chargement...</h2>
+    <p class="intro" id="pf-intro"></p>
+    <div id="pf-corps"></div>
+    <div id="m-prof" class="msg"></div>
+  </main>
+</div>
+
+<!-- ================================================================ application -->
+<div class="ecran" id="e-app">
+  <nav id="menu">
+    <button data-o="saisie" class="on">Saisie de la semaine</button>
+    <button data-o="cumuls" id="m-cumuls">Cumuls</button>
+    <button data-o="parametrage">Paramétrage</button>
+    <button data-o="verification" class="dir">Vérification</button>
+    <button data-o="comptes" class="dir">Comptes</button>
+    <button data-o="exercices" id="m-exercices">Exercices</button>
+    <a href="programmation.html">Emploi du temps</a>
+  </nav>
+  <main>
+    <section class="onglet on" id="o-saisie">
+      <div class="panel">
+        <div class="row">
+          <label>Niveau<select id="s-niveau"></select></label>
+          <label>Semaine (une date de la semaine)<input type="date" id="s-date"></label>
+          <button class="btn sec petit" id="s-prec">◀ Semaine préc.</button>
+          <button class="btn sec petit" id="s-suiv">Semaine suiv. ▶</button>
+          <button class="btn sec" id="s-charger">Charger</button>
+        </div>
+        <div id="s-bandeau"></div>
+        <div class="row" style="margin-top:10px" id="s-actions">
+          <button class="btn" id="s-enregistrer">Enregistrer</button>
+          <button class="btn" id="s-soumettre">Soumettre à la direction</button>
+          <button class="btn sec" id="s-retirer">Retirer la soumission</button>
+          <button class="btn sec" id="s-exporter">Exporter le tableau de suivi (Excel)</button>
+          <button class="btn dir" id="s-verifier">Marquer vérifiée</button>
+          <button class="btn del dir" id="s-renvoyer">Renvoyer pour correction</button>
+        </div>
+        <div id="m-saisie" class="msg"></div>
+      </div>
+      <div id="s-cartes"><p class="vide">Choisir le niveau et une date de la semaine, puis « Charger ».</p></div>
+    </section>
+
+    <section class="onglet" id="o-parametrage">
+      <div class="panel">
+        <div class="sous" id="p-sous">
+          <button data-p="attributions" class="on">Profs et modules attribués</button>
+          <button data-p="semestres">Semestres</button>
+          <button data-p="groupes">Groupes</button>
+          <button data-p="profs">Professeurs</button>
+          <button data-p="modules">Modules</button>
+          <button data-p="niveaux" class="dir">Niveaux d'étude</button>
+        </div>
+        <div class="row" id="p-filtres">
+          <label id="p-l-niveau">Niveau<select id="p-niveau"></select></label>
+          <label id="p-l-semestre">Semestre<select id="p-semestre"></select></label>
+        </div>
+        <p id="p-aide" style="font-size:13px;color:var(--muted)"></p>
+        <div id="p-table"></div>
+        <div id="m-param" class="msg"></div>
+      </div>
+    </section>
+
+    <section class="onglet" id="o-verification">
+      <div class="panel">
+        <div class="row">
+          <label>Niveau<select id="v-niveau"></select></label>
+          <label>Statut<select id="v-statut"><option value="">Tous</option><option>SOUMISE</option><option>BROUILLON</option><option>A_CORRIGER</option><option>VERIFIEE</option></select></label>
+          <button class="btn sec" id="v-charger">Afficher</button>
+          <button class="btn" id="v-tout">Télécharger les tableaux de suivi</button>
+        </div>
+        <div id="m-verif" class="msg"></div>
+        <div class="scroll" style="margin-top:12px" id="v-liste"></div>
+      </div>
+    </section>
+
+    <section class="onglet" id="o-cumuls">
+      <div class="panel" id="k-saisie">
+        <p style="margin-top:0">Le cumul fait le point d'une classe à une date : heures faites par module, retard sur la fin des cours et fin probable. Il est calculé avec les semaines saisies et l'emploi du temps. Vérifier, compléter, puis envoyer.</p>
+        <div class="row">
+          <label>Niveau<select id="k-niveau"></select></label>
+          <label>Semestre<select id="k-semestre"></select></label>
+          <label>Groupe<select id="k-groupe"></select></label>
+          <label>Du<input type="date" id="k-du"></label>
+          <label>Au<input type="date" id="k-au"></label>
+          <button class="btn sec" id="k-calculer">Calculer le cumul</button>
+        </div>
+      </div>
+      <div class="panel" id="k-corps" hidden></div>
+      <div id="m-cumul" class="msg" style="margin-bottom:16px"></div>
+      <div class="panel dir"><b>Un assistant par niveau</b><div class="scroll" style="margin-top:12px" id="k-niveaux"></div></div>
+      <div class="panel"><b id="k-titre"></b><div class="scroll" style="margin-top:12px" id="k-liste"></div></div>
+    </section>
+
+    <section class="onglet" id="o-exercices">
+      <div class="panel">
+        <p style="margin-top:0">Supports, exercices et devoirs visibles par les étudiants de la classe. Le professeur peut aussi en ajouter depuis son lien personnel.</p>
+        <div class="row"><label>Niveau<select id="x-niveau"></select></label><label style="flex:1;min-width:220px">Module et classe<select id="x-aff"></select></label></div>
+        <div id="x-corps"></div>
+        <div id="m-exo" class="msg"></div>
+      </div>
+    </section>
+
+    <section class="onglet" id="o-comptes">
+      <div class="panel">
+        <p style="margin-top:0">Valider les comptes : choisir le rôle et, pour un assistant, ses niveaux. La direction et l'administrateur voient tout.</p>
+        <div class="scroll" id="c-liste"></div>
+        <div id="m-comptes" class="msg"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<datalist id="dl-obs"><option value="NEANT"><option value="RAS"><option value="CLASSE RECEPTIVE ET INTERESSEE"><option value="FIN DU MODULE"></datalist>
+<datalist id="dl-groupe"><option value="GROUPE A"><option value="GROUPE B"><option value="GROUPE C"><option value="GROUPE D"><option value="GROUPE E"><option value="GROUPE F"><option value="GROUPE A,B"><option value="GROUPE A-C"><option value="GROUPE A-D"><option value="GROUPE B,C"><option value="GROUPE C,D"><option value="GROUPE D,E"><option value="GROUPE E,F"><option value="GROUPE A-F"></datalist>
+<datalist id="dl-semestre"><option value="TRONC COMMUN"><option value="SEMESTRE 1"><option value="SEMESTRE 2"><option value="SEMESTRE 3"><option value="SEMESTRE 4"></datalist>
+
+<script>
+// ================================================================ configuration
+const CONFIG = { url: "https://demo.localhost", cle: "demo" };
+const sb = supabase.createClient(CONFIG.url, CONFIG.cle, parent.DEMO.options);
+const TYPES = ["PRISE DE CONTACT","COURS","TD/TP","EVALUATION","EXAMEN","RATTRAPAGE","ANNULE","DEPROGRAMME","TERRAIN"];
+const SANS_COURS = t => t === "ANNULE" || t === "DEPROGRAMME";   // 0 hour, cumul unchanged
+const TEXTE_SANS = { ANNULE: "COURS ANNULE", DEPROGRAMME: "COURS DEPROGRAMME" };
+const ROLES = { EN_ATTENTE: "En attente", ASSISTANT: "Assistant(e) suivi des cours", PROGRAMMATION: "Responsable de la programmation", DIRECTION: "Direction des études", ADMIN: "Administrateur" };
+const STATUTS = { BROUILLON: "Brouillon", SOUMISE: "Soumise", VERIFIEE: "Vérifiée", A_CORRIGER: "À corriger" };
+let moi = null, NIV = [];
+const cacheNiveau = {};
+
+// ================================================================ outils
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+function msg(id, t, ok) {
+  const e = $(id); e.textContent = t; e.className = "msg"; void e.offsetWidth; e.className = "msg " + (ok ? "ok" : "err");   // reflow replays the entrance
+  const r = e.getBoundingClientRect(); if (r.bottom < 56 || r.top > innerHeight) annoncer(t, ok);   // its place is off screen: repeat it at the bottom
+}
+function effacer(id) { $(id).className = "msg"; }
+const estDirection = () => moi && ["DIRECTION","ADMIN"].includes(moi.role);
+// direction des études: reads, validates and sends back the weeks, never types them (the assistants do)
+const lecteur = () => moi?.role === "DIRECTION";
+function jour(iso) { return new Date(iso + "T12:00:00"); }
+function iso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function plus(isoD, n) { const d = jour(isoD); d.setDate(d.getDate() + n); return iso(d); }
+function niveau(id) { return NIV.find(n => n.id === id); }
+const dateFr = isoD => isoD.split("-").reverse().join("/");
+// first day of the week: Monday (Licence, LUN-SAM) or Saturday (Master, SAM-DIM)
+function debutSemaine(isoD, type) {
+  const d = jour(isoD), j = d.getDay();
+  d.setDate(d.getDate() - (type === "SAM-DIM" ? (j + 1) % 7 : (j + 6) % 7));
+  return iso(d);
+}
+const finSemaine = (deb, type) => plus(deb, type === "SAM-DIM" ? 1 : 5);
+const MOIS = ["JANVIER","FEVRIER","MARS","AVRIL","MAI","JUIN","JUILLET","AOUT","SEPTEMBRE","OCTOBRE","NOVEMBRE","DECEMBRE"];
+const MOIS_C = ["JANV","FEV","MARS","AVR","MAI","JUIN","JUIL","AOUT","SEPT","OCT","NOV","DEC"];
+function titreSemaine(deb, type, court) {
+  const d = jour(deb), e = jour(finSemaine(deb, type)), M = court ? MOIS_C : MOIS, dd = x => String(x.getDate()).padStart(2, "0");
+  if (d.getFullYear() !== e.getFullYear()) return `DU ${dd(d)} ${M[d.getMonth()]} ${d.getFullYear()} AU ${dd(e)} ${M[e.getMonth()]} ${e.getFullYear()}`;
+  if (d.getMonth() !== e.getMonth()) return `DU ${dd(d)} ${M[d.getMonth()]} AU ${dd(e)} ${M[e.getMonth()]} ${e.getFullYear()}`;
+  return `DU ${dd(d)} AU ${dd(e)} ${M[e.getMonth()]} ${e.getFullYear()}`;
+}
+function nomOnglet(deb, type, prefixe = "") {
+  for (const n of [prefixe + titreSemaine(deb, type, false), prefixe + titreSemaine(deb, type, true)]) if (n.length <= 31) return n;
+  return (prefixe + deb.split("-").reverse().join("-")).slice(0, 31);
+}
+async function lireTout(construire) {          // reads past the 1 000-row page limit
+  let tout = [], de = 0;
+  for (;;) {
+    const { data, error } = await construire().range(de, de + 999);
+    if (error) throw error;
+    tout = tout.concat(data); if (data.length < 1000) return tout; de += 1000;
+  }
+}
+const libelle = a => [`${a.profs?.civilite || ""} ${a.profs?.nom || ""}`.trim(), a.modules?.intitule || ""].join(" // ") + (a.filieres ? " // " + a.filieres : "");
+
+// ================================================================ défilement : menu collé, barre de la semaine, retour en haut, annonces
+const barre = document.createElement("div"), haut = document.createElement("button"), annonce = document.createElement("div");
+barre.id = "barre"; barre.setAttribute("role", "region"); barre.setAttribute("aria-label", "Actions de la semaine");
+haut.id = "haut"; haut.type = "button"; haut.setAttribute("aria-label", "Revenir en haut de la page");
+haut.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>`;
+annonce.id = "annonce"; annonce.setAttribute("role", "status");
+document.body.append(barre, haut, annonce);
+const calme = matchMedia("(prefers-reduced-motion: reduce)");
+haut.onclick = () => scrollTo({ top: 0, behavior: calme.matches ? "auto" : "smooth" });
+function annoncer(t, ok) {
+  annonce.textContent = t; annonce.className = ok ? "ok" : "err"; void annonce.offsetWidth; annonce.classList.add("on");
+  clearTimeout(annoncer.t); annoncer.t = setTimeout(() => annonce.classList.remove("on"), 4500);
+}
+// copy of the week's main buttons: a click goes to the real button, so rules and confirmations stay the same
+function majBarre() {
+  const t = $("#s-bandeau .bandeau > b"), st = $("#s-bandeau .statut");
+  barre.innerHTML = `<span class="titre">${t ? t.innerHTML : ""}</span>${st ? `<span class="statut ${st.classList[1]}">${esc(st.textContent)}</span>` : ""}<span class="actions">` +
+    ["#s-enregistrer", "#s-soumettre", "#s-verifier", "#s-renvoyer"].filter(s => $(s).style.display !== "none")
+      .map(s => `<button class="btn petit${$(s).classList.contains("del") ? " del" : ""}" data-proxy="${s}">${esc($(s).textContent)}</button>`).join("") + `</span>`;
+  barre.querySelectorAll("[data-proxy]").forEach(b => b.onclick = () => $(b.dataset.proxy).click());
+  defiler();
+}
+function defiler() {
+  const app = document.body.dataset.ecran === "app", h = document.querySelector("header").offsetHeight;
+  $("#menu").classList.toggle("colle", app && scrollY > h);
+  const voir = app && !!SA.D && $("#o-saisie").classList.contains("on") && $("#s-actions").getBoundingClientRect().bottom < 56;
+  barre.classList.toggle("on", voir); document.body.classList.toggle("barre-on", voir);
+  haut.classList.toggle("on", scrollY > 800);
+}
+addEventListener("scroll", defiler, { passive: true });
+
+// ================================================================ connexion
+let espace = new URLSearchParams(location.search).get("espace") === "programmation" ? "programmation" : "suivi";   // where to go after signing in
+function choisirEspace(e) { espace = e; document.querySelectorAll("[data-espace]").forEach(b => b.setAttribute("aria-pressed", b.dataset.espace === e)); }
+document.querySelectorAll("[data-espace]").forEach(b => b.onclick = () => choisirEspace(b.dataset.espace)); choisirEspace(espace);
+document.querySelectorAll("[data-auth]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-auth]").forEach(x => x.classList.toggle("on", x === b));
+  $("#f-connexion").style.display = b.dataset.auth === "connexion" ? "" : "none";
+  $("#f-inscription").style.display = b.dataset.auth === "inscription" ? "" : "none";
+  effacer("#m-auth");
+});
+$("#f-connexion").onsubmit = async e => {
+  e.preventDefault();
+  const { error } = await sb.auth.signInWithPassword({ email: $("#c-email").value.trim(), password: $("#c-mdp").value });
+  if (error) return msg("#m-auth", "E-mail ou mot de passe incorrect.", false);
+  demarrer();
+};
+$("#f-inscription").onsubmit = async e => {
+  e.preventDefault();
+  if ($("#i-mdp").value !== $("#i-mdp2").value) return msg("#m-auth", "Les deux mots de passe sont différents.", false);
+  const r = await fonctionComptes({ action: "inscrire", nom: $("#i-nom").value, email: $("#i-email").value, password: $("#i-mdp").value }, false);
+  if (r.erreur) return msg("#m-auth", r.erreur, false);
+  msg("#m-auth", "Compte créé. Vous pouvez vous connecter ; la direction doit encore le valider.", true);
+  $("#c-email").value = $("#i-email").value; document.querySelector('[data-auth="connexion"]').click();
+  msg("#m-auth", "Compte créé. Connectez-vous ; la direction doit encore le valider.", true);
+};
+async function fonctionComptes(corps, connecte = true) {
+  const h = { "Content-Type": "application/json", apikey: CONFIG.cle };
+  // a publishable key never goes in Authorization (not a JWT); only a signed-in user's token does
+  if (connecte) { const { data: { session } } = await sb.auth.getSession(); h.Authorization = "Bearer " + session.access_token; }
+  try { const r = await parent.DEMO.fetch(CONFIG.url + "/functions/v1/comptes", { method: "POST", headers: h, body: JSON.stringify(corps) }); return await r.json(); }
+  catch (e) { return { erreur: "Serveur injoignable (connexion internet ?)." }; }
+}
+$("#deconnexion").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+$("#actualiser").onclick = () => demarrer();
+
+function ecran(n) { document.body.dataset.ecran = n; document.querySelectorAll(".ecran").forEach(e => e.classList.toggle("on", e.id === "e-" + n)); $("#entete").style.display = n === "auth" || n === "prof" ? "none" : ""; defiler(); }
+
+async function demarrer() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return ecran("auth");
+  const uid = session.user.id;
+  const { data: p, error } = await sb.from("profils").select("*").eq("id", uid).single();
+  if (error || !p) { ecran("auth"); return msg("#m-auth", "Profil introuvable.", false); }
+  const { data: pn } = await sb.from("profil_niveaux").select("niveau_id").eq("profil_id", uid);
+  moi = { ...p, niveaux: (pn || []).map(x => x.niveau_id) };
+  $("#qui").innerHTML = `<b>${esc(moi.nom || moi.email)}</b><span>${esc(ROLES[moi.role])}</span>`;
+  if (moi.role === "EN_ATTENTE") return ecran("attente");
+  const programme = moi.role === "PROGRAMMATION";                       // scheduler: only the settings here, the rest is in programmation.html
+  if (espace === "programmation" || (programme && location.hash !== "#parametrage")) return location.replace("programmation.html");
+  const { data: n } = await sb.from("niveaux").select("*").order("ordre");
+  NIV = estDirection() || programme ? (n || []) : (n || []).filter(x => moi.niveaux.includes(x.id));
+  document.querySelectorAll(".dir").forEach(x => x.style.display = estDirection() ? "" : "none");
+  // week actions only make sense once a week is loaded (dessinerSaisie shows the right ones)
+  if (!SA.D) ["#s-enregistrer", "#s-soumettre", "#s-retirer", "#s-verifier", "#s-renvoyer"].forEach(s => $(s).style.display = "none");
+  const opts = NIV.map(x => `<option value="${x.id}">${esc(x.code)} · ${esc(x.libelle)}</option>`).join("");
+  $("#s-niveau").innerHTML = opts; $("#p-niveau").innerHTML = opts; $("#v-niveau").innerHTML = `<option value="">Tous</option>` + opts;
+  if (!$("#s-date").value) $("#s-date").value = iso(new Date());
+  ecran("app");
+  document.querySelector('#menu [data-o="saisie"]').textContent = lecteur() ? "Tableau de la semaine" : "Saisie de la semaine";
+  document.querySelector('#menu [data-o="saisie"]').style.display = programme ? "none" : "";
+  $("#m-exercices").style.display = ["ASSISTANT", "ADMIN"].includes(moi.role) ? "" : "none";
+  $("#m-cumuls").style.display = programme ? "none" : "";
+  $("#k-niveau").innerHTML = opts; $("#k-saisie").hidden = lecteur(); if (lecteur()) lireCumuls().catch(e => console.warn("Cumuls indisponibles", e.message));
+  if (lecteur()) document.querySelector('#menu [data-o="verification"]').click();
+  if (location.hash === "#parametrage") document.querySelector('#menu [data-o="parametrage"]').click();
+  if (!NIV.length) msg("#m-saisie", "Aucun niveau attribué à votre compte : demander à la direction.", false);
+}
+
+// ================================================================ navigation
+document.querySelectorAll("#menu button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#menu button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".onglet").forEach(s => s.classList.toggle("on", s.id === "o-" + b.dataset.o));
+  const h = document.querySelector("header").offsetHeight; if (scrollY > h) scrollTo(0, h);   // a tab opens at its top, right under the menu
+  defiler();
+  if (b.dataset.o === "parametrage") ouvrirParam();
+  if (b.dataset.o === "comptes") dessinerComptes();
+  if (b.dataset.o === "verification") listerSemaines();
+  if (b.dataset.o === "exercices") ouvrirExercices();
+  if (b.dataset.o === "cumuls") ouvrirCumuls();
+});
+
+// ================================================================ données d'un niveau
+async function donneesNiveau(nid, forcer) {
+  if (cacheNiveau[nid] && !forcer) return cacheNiveau[nid];
+  const [sem, grp, sts] = await Promise.all([
+    sb.from("semestres").select("*").eq("niveau_id", nid),
+    sb.from("groupes").select("*").eq("niveau_id", nid),
+    sb.from("semaines").select("*").eq("niveau_id", nid)]);
+  for (const r of [sem, grp, sts]) if (r.error) throw r.error;
+  const semIds = sem.data.map(s => s.id);
+  const aff = semIds.length ? await lireTout(() => sb.from("affectations").select("*, modules(intitule), profs(civilite, nom, prenom)").in("semestre_id", semIds)) : [];
+  const affIds = aff.map(a => a.id);
+  let sea = [];
+  for (let i = 0; i < affIds.length; i += 80) {
+    const lot = affIds.slice(i, i + 80);
+    sea = sea.concat(await lireTout(() => sb.from("seances").select("*").in("affectation_id", lot).order("semaine")));
+  }
+  const S = { semestres: sem.data, groupes: grp.data, semaines: sts.data, affectations: aff, seances: sea };
+  S.aff = Object.fromEntries(aff.map(a => [a.id, a]));
+  S.sem = Object.fromEntries(sem.data.map(s => [s.id, s]));
+  S.grp = Object.fromEntries(grp.data.map(g => [g.id, g]));
+  S.bloc = a => `${S.sem[a.semestre_id]?.nom || ""}  ${S.grp[a.groupe_id]?.nom || ""}`.trim();
+  S.ordre = a => [S.sem[a.semestre_id]?.ordre || 0, S.sem[a.semestre_id]?.nom || "", S.grp[a.groupe_id]?.nom || "", libelle(a)];
+  S.cumul = (affId, sem, inclus) => S.seances.filter(x => x.affectation_id === affId && (inclus ? x.semaine <= sem : x.semaine < sem)).reduce((s, x) => s + (+x.heures || 0), 0);
+  cacheNiveau[nid] = S; return S;
+}
+const comparer = (a, b) => { for (let i = 0; i < a.length; i++) { if (a[i] < b[i]) return -1; if (a[i] > b[i]) return 1; } return 0; };
+
+// ================================================================ saisie
+const SA = { nid: null, sem: null, type: null, D: null, lignes: [], statut: null, supprimer: [] };
+function verrouille() { return lecteur() || (!estDirection() && ["SOUMISE","VERIFIEE"].includes(SA.statut?.statut)); }
+
+$("#s-charger").onclick = () => chargerSaisie();
+$("#s-prec").onclick = () => { if ($("#s-date").value) { $("#s-date").value = plus($("#s-date").value, -7); chargerSaisie(); } };
+$("#s-suiv").onclick = () => { if ($("#s-date").value) { $("#s-date").value = plus($("#s-date").value, 7); chargerSaisie(); } };
+
+async function chargerSaisie(forcer = true) {
+  effacer("#m-saisie");
+  const nid = $("#s-niveau").value, n = niveau(nid);
+  if (!n || !$("#s-date").value) return msg("#m-saisie", "Choisir le niveau et une date.", false);
+  const sem = debutSemaine($("#s-date").value, n.type_semaine), fin = finSemaine(sem, n.type_semaine);
+  $("#s-date").value = sem;
+  $("#s-cartes").classList.add("charge");
+  let D; try { D = await donneesNiveau(nid, forcer); } catch (e) { return msg("#m-saisie", "Chargement impossible : " + e.message, false); } finally { $("#s-cartes").classList.remove("charge"); }
+  SA.animer = SA.nid !== nid || SA.sem !== sem;   // another week: its cards slide in; saving the same week redraws quietly
+  Object.assign(SA, { nid, sem, type: n.type_semaine, D, supprimer: [], statut: D.semaines.find(x => x.semaine === sem) || null });
+  SA.prog = await creneauxSemaine(nid, sem);
+  const deja = D.seances.filter(x => x.semaine === sem);
+  SA.lignes = deja.map(x => ({ ...x }));
+  for (const a of D.affectations) {
+    if (deja.some(x => x.affectation_id === a.id)) continue;
+    const s = D.sem[a.semestre_id];
+    if (!s?.date_debut || s.date_debut > fin || (s?.date_fin && s.date_fin < sem) || (a.date_debut && a.date_debut > fin) || (a.date_fin && a.date_fin < sem)) continue;
+    const avant = D.cumul(a.id, sem, false), vol = +a.volume || 0;
+    if (vol && avant >= vol) continue;
+    let h = +a.heures_seance || 3; if (vol && vol - avant < h) h = vol - avant;
+    SA.lignes.push({ affectation_id: a.id, semaine: sem, seance: 1, type: avant ? "COURS" : "PRISE DE CONTACT", heures: h, contenu: "", objectif: "",
+                     obs_prof: "NEANT", obs_classe: "NEANT", actions: "RAS", presents: null, effectif: a.effectif ?? null });
+  }
+  // deprogrammed by the scheduler and nothing typed yet: the line is prepared, the assistant only has to save
+  for (const r of SA.lignes) { const k = SA.prog[r.affectation_id]; if (!r.id && k?.length && k.every(c => c.statut === "DEPROGRAMME")) sansCours(r, "DEPROGRAMME"); }
+  SA.lignes.sort((x, y) => comparer(ordreSeance(D, x), ordreSeance(D, y)));
+  dessinerSaisie();
+}
+// timetable of the week by attributed module; the entry still works without it
+async function creneauxSemaine(nid, sem) {
+  const r = {};
+  try {
+    const l = await lireTout(() => sb.from("creneaux").select("id, affectation_id, jour, debut, fin, statut, motif, salles(nom, lieu)").gte("jour", sem).lte("jour", plus(sem, 6)).order("jour").order("id"));
+    l.forEach(c => (r[c.affectation_id] ||= []).push(c));
+  } catch (e) { console.warn("Emploi du temps indisponible", e.message); }
+  return r;
+}
+const texteCreneau = c => `${jour(c.jour).toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit" })} ${c.debut.slice(0, 5)} à ${c.fin.slice(0, 5)}${c.salles ? `, ${c.salles.nom} ${c.salles.lieu}` : ""}${c.statut === "DEPROGRAMME" ? ` (déprogrammé${c.motif ? " : " + c.motif : ""})` : ""}`;
+// module order, then session number within the week (catch-up sessions right under the usual one)
+function ordreSeance(D, x) { return [...D.ordre(D.aff[x.affectation_id]), x.seance || 1]; }
+function nouvelleSeance(r, a) {
+  return { affectation_id: r.affectation_id, semaine: SA.sem, seance: (r.seance || 1) + 1, type: "RATTRAPAGE", heures: +a.heures_seance || 3, contenu: "", objectif: "",
+           obs_prof: "NEANT", obs_classe: "NEANT", actions: "RAS", presents: null, effectif: r.effectif ?? a.effectif ?? null };
+}
+
+function dessinerSaisie() {
+  const D = SA.D, st = SA.statut?.statut || "BROUILLON", ro = verrouille();
+  const cle = SA.nid + SA.sem, pop = SA.vu?.cle === cle && SA.vu.st !== st; SA.vu = { cle, st };   // same week, new status: the chip pops
+  $("#s-cartes").classList.toggle("entre", !!SA.animer); SA.animer = false;
+  $("#s-bandeau").innerHTML = `<div class="bandeau"><b>${esc(niveau(SA.nid).code)} · ${titreSemaine(SA.sem, SA.type)}</b> &nbsp;
+    <span class="statut st-${st}${pop ? " change" : ""}">${STATUTS[st]}</span>
+    ${SA.statut?.commentaire ? `<div style="margin-top:6px"><b>Commentaire de la direction :</b> ${esc(SA.statut.commentaire)}</div>` : ""}
+    ${ro ? `<div style="margin-top:6px;font-size:13px">${lecteur() ? "Consultation : la saisie est faite par l'assistant(e) de suivi." : `Semaine ${st === "VERIFIEE" ? "vérifiée" : "soumise"} : lecture seule.`}</div>` : ""}</div>`;
+  $("#s-enregistrer").style.display = ro ? "none" : "";
+  $("#s-soumettre").style.display = ro || st === "VERIFIEE" ? "none" : "";
+  $("#s-retirer").style.display = !estDirection() && st === "SOUMISE" ? "" : "none";
+  $("#s-verifier").style.display = estDirection() && st !== "VERIFIEE" ? "" : "none";
+  $("#s-renvoyer").style.display = estDirection() && ["SOUMISE","VERIFIEE"].includes(st) ? "" : "none";
+  majBarre();
+  if (!SA.lignes.length) { $("#s-cartes").innerHTML = `<p class="vide">Aucun module en cours cette semaine. Vérifier « Paramétrage » : semestres (dates), modules attribués, volumes.</p>`; return; }
+  let h = "", prec = "";
+  SA.lignes.forEach((r, i) => {
+    const a = D.aff[r.affectation_id], bloc = D.bloc(a), memes = SA.lignes.filter(x => x.affectation_id === r.affectation_id);
+    const num = memes.indexOf(r) + 1, dernier = num === memes.length, plusieurs = memes.length > 1;   // shown number = rank in the week, stored number only orders
+    if (bloc !== prec) { h += `<div class="bloc-titre" style="--i:${i}">${esc(bloc)}</div>`; prec = bloc; }
+    const dis = ro ? "disabled" : "";
+    h += `<div class="carte ${SANS_COURS(r.type) ? "annule" : ""}" data-i="${i}" style="--i:${i}">
+      <h3>${esc(libelle(a))}${num > 1 ? ` <span style="color:var(--rouge)">· séance ${num} de la semaine</span>` : ""}</h3><div class="meta"></div>
+      <div class="grille">
+        <label>Type<select data-f="type" ${dis}>${TYPES.map(t => `<option ${t === r.type ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label>Heures<input data-f="heures" type="number" min="0" max="12" step="0.5" value="${esc(r.heures)}" ${dis}></label>
+        <label>Présents<input data-f="presents" type="number" min="0" value="${esc(r.presents)}" ${dis}></label>
+        <label>Effectif<input data-f="effectif" type="number" min="0" value="${esc(r.effectif)}" ${dis}></label>
+        <label class="g2">Actions correctives<input data-f="actions" value="${esc(r.actions)}" ${dis}></label>
+        <label class="g3">Contenu du cours<textarea data-f="contenu" ${dis}>${esc(r.contenu)}</textarea></label>
+        <label class="g3">Objectif pédagogique<textarea data-f="objectif" ${dis}>${esc(r.objectif)}</textarea></label>
+        <label class="g3">Observation du prof<input data-f="obs_prof" list="dl-obs" value="${esc(r.obs_prof)}" ${dis}></label>
+        <label class="g3">Observation de la classe<input data-f="obs_classe" list="dl-obs" value="${esc(r.obs_classe)}" ${dis}></label>
+      </div>
+      ${ro ? "" : `<div class="row" style="margin-top:10px">
+        ${dernier && !SANS_COURS(r.type) && (r.seance || 1) < 6 ? `<button class="btn sec petit" data-ratt="${i}">Ajouter une séance de rattrapage cette semaine</button>` : ""}
+        ${r.type === "DEPROGRAMME" || plusieurs ? "" : `<button class="btn sec petit" data-deprog="${i}">Cours déprogrammé cette semaine</button>`}
+        <button class="btn del petit" data-retirer="${i}">${(r.seance || 1) > 1 ? "Supprimer cette séance" : "Module absent de cette semaine (retirer)"}</button></div>`}
+    </div>`;
+  });
+  $("#s-cartes").innerHTML = h;
+  document.querySelectorAll("#s-cartes .carte").forEach(c => majCarte(c));
+  $("#s-cartes").querySelectorAll("[data-f]").forEach(x => x.onchange = () => {
+    const c = x.closest(".carte"), r = SA.lignes[+c.dataset.i], f = x.dataset.f, ancien = r.type;
+    r[f] = x.type === "number" ? (x.value === "" ? null : +x.value) : x.value.trim().toUpperCase();
+    if (x.type !== "number") x.value = r[f];
+    if (f === "type") {
+      if (SANS_COURS(r.type)) sansCours(r, r.type);
+      else if (SANS_COURS(ancien)) reprendreCours(r);
+      return dessinerSaisie();
+    }
+    document.querySelectorAll("#s-cartes .carte").forEach(majCarte);
+  });
+  $("#s-cartes").querySelectorAll("[data-deprog]").forEach(b => b.onclick = () => { sansCours(SA.lignes[+b.dataset.deprog], "DEPROGRAMME"); dessinerSaisie(); });
+  $("#s-cartes").querySelectorAll("[data-ratt]").forEach(b => b.onclick = () => {
+    const i = +b.dataset.ratt, r = SA.lignes[i]; SA.lignes.splice(i + 1, 0, nouvelleSeance(r, SA.D.aff[r.affectation_id])); dessinerSaisie();
+  });
+  // a catch-up session alone, or the whole module (all its sessions) when it is absent this week
+  $("#s-cartes").querySelectorAll("[data-retirer]").forEach(b => b.onclick = () => {
+    const r = SA.lignes[+b.dataset.retirer], out = (r.seance || 1) > 1 ? [r] : SA.lignes.filter(x => x.affectation_id === r.affectation_id);
+    out.forEach(x => { if (x.id) SA.supprimer.push(x.id); });
+    SA.lignes = SA.lignes.filter(x => !out.includes(x)); dessinerSaisie();
+  });
+}
+// cancelled or deprogrammed: no hour, no attendance, the model only keeps the label and the cumul
+function sansCours(r, type) {
+  r.type = type; r.heures = 0; r.presents = null;
+  if (!r.contenu || Object.values(TEXTE_SANS).includes(r.contenu)) r.contenu = TEXTE_SANS[type];
+  if (r.obs_prof === "NEANT") r.obs_prof = ""; if (r.obs_classe === "NEANT") r.obs_classe = ""; if (r.actions === "RAS") r.actions = "";
+}
+function reprendreCours(r) {
+  if (Object.values(TEXTE_SANS).includes(r.contenu)) r.contenu = "";
+  if (!+r.heures) r.heures = +SA.D.aff[r.affectation_id]?.heures_seance || 3;
+  r.obs_prof ||= "NEANT"; r.obs_classe ||= "NEANT"; r.actions ||= "RAS";
+}
+function problemes(r) {
+  const p = [];
+  if (r.presents != null && r.effectif != null && +r.presents > +r.effectif) p.push("Présents supérieurs à l'effectif");
+  if (!SANS_COURS(r.type) && !r.contenu) p.push("Contenu manquant");
+  if (!SANS_COURS(r.type) && r.presents == null) p.push("Présents manquants");
+  if (SANS_COURS(r.type) && +r.heures > 0) p.push("Cours annulé ou déprogrammé : 0 heure");
+  return p;
+}
+function majCarte(c) {
+  const r = SA.lignes[+c.dataset.i], a = SA.D.aff[r.affectation_id];
+  const avant = SA.D.cumul(r.affectation_id, SA.sem, false) + SA.lignes.filter(x => x.affectation_id === r.affectation_id && (x.seance || 1) < (r.seance || 1) && !SANS_COURS(x.type)).reduce((s, x) => s + (+x.heures || 0), 0), apres = avant + (SANS_COURS(r.type) ? 0 : (+r.heures || 0));
+  const taux = r.presents != null && +r.effectif ? Math.round(100 * r.presents / r.effectif) + " %" : "-";
+  const parProf = r.prof_le ? `<b style="color:var(--marine)">Envoyé par le professeur le ${new Date(r.prof_le).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}${r.jour ? ` (cours du ${dateFr(r.jour)})` : ""}.</b><br>` : "";
+  const k = SA.prog?.[r.affectation_id] || [], tousOff = k.length > 0 && k.every(x => x.statut === "DEPROGRAMME");
+  const prevu = k.length ? `Emploi du temps : ${esc(k.map(texteCreneau).join(" ; "))}<br>` + (tousOff && !SANS_COURS(r.type) ? `<b style="color:var(--rouge)">Déprogrammé dans l'emploi du temps : vérifier le type de cette ligne.</b><br>` : !tousOff && r.id && r.type === "DEPROGRAMME" ? `<b style="color:var(--rouge)">Ce cours est maintenu dans l'emploi du temps : vérifier le type de cette ligne.</b><br>` : "") : "";
+  c.querySelector(".meta").innerHTML = parProf + prevu + (SANS_COURS(r.type) ? `<b style="color:var(--rouge)">${TEXTE_SANS[r.type]} cette semaine, cumul maintenu.</b><br>` : "") + `Cumul avant : <b>${avant} H</b> · après : <b>${apres} H</b> / ${esc(a.volume)} H prévues · Présence : <b>${taux}</b>`;
+  const pb = problemes(r); c.classList.toggle("bad", pb.length > 0);
+  let al = c.querySelector(".alerte");
+  if (pb.length && !al) { al = document.createElement("div"); al.className = "alerte"; c.querySelector(".grille").after(al); }
+  if (al) { if (pb.length) al.textContent = pb.join(" · "); else al.remove(); }
+}
+
+// a professor may have sent a course of this week since it was loaded: saving would overwrite or delete it
+async function envoiProfRecent() {
+  const vus = new Map(SA.D.seances.filter(x => x.semaine === SA.sem).map(x => [x.id, x.prof_le || null]));
+  const ids = SA.D.affectations.map(a => a.id);
+  for (let i = 0; i < ids.length; i += 80) {
+    const { data, error } = await sb.from("seances").select("id, prof_le").eq("semaine", SA.sem).in("affectation_id", ids.slice(i, i + 80)).not("prof_le", "is", null);
+    if (error) throw error;
+    if (data.some(x => vus.get(x.id) !== x.prof_le)) return true;
+  }
+  return false;
+}
+async function enregistrerSaisie(silencieux) {
+  if (!SA.D) return false;
+  try {
+    if (await envoiProfRecent()) { msg("#m-saisie", "Un professeur vient d'envoyer le contenu d'un cours de cette semaine. Cliquer sur « Charger » pour l'afficher, puis refaire vos modifications non enregistrées.", false); return false; }
+  } catch (e) { msg("#m-saisie", "Vérification impossible : " + e.message, false); return false; }
+  const bad = SA.lignes.filter(r => r.presents != null && r.effectif != null && +r.presents > +r.effectif);
+  if (bad.length) { msg("#m-saisie", "À corriger : présents supérieurs à l'effectif.", false); return false; }
+  const champs = ["affectation_id","semaine","seance","type","heures","contenu","objectif","obs_prof","obs_classe","actions","presents","effectif"];
+  const lignes = SA.lignes.map(r => { const o = {}; champs.forEach(f => o[f] = r[f]); if (SANS_COURS(o.type)) { o.heures = 0; o.presents = null; } o.heures = +o.heures || 0; o.seance = o.seance || 1; return o; });
+  if (SA.supprimer.length) {
+    const { error } = await sb.from("seances").delete().in("id", SA.supprimer);
+    if (error) { msg("#m-saisie", "Suppression refusée : " + error.message, false); return false; }
+    SA.supprimer = [];
+  }
+  if (lignes.length) {
+    const { error } = await sb.from("seances").upsert(lignes, { onConflict: "affectation_id,semaine,seance" });
+    if (error) { msg("#m-saisie", "Enregistrement refusé : " + error.message, false); return false; }
+  }
+  if (!SA.statut) await sb.from("semaines").upsert({ niveau_id: SA.nid, semaine: SA.sem, statut: "BROUILLON" }, { onConflict: "niveau_id,semaine" });
+  await chargerSaisie(true);
+  const manques = SA.lignes.filter(r => problemes(r).length).length;
+  if (!silencieux) msg("#m-saisie", "Semaine enregistrée." + (manques ? ` ${manques} ligne(s) encore incomplète(s).` : ""), !manques);
+  return true;
+}
+async function changerStatut(statut, commentaire) {
+  const ligne = { niveau_id: SA.nid, semaine: SA.sem, statut };
+  if (commentaire !== undefined) ligne.commentaire = commentaire;
+  const { error } = await sb.from("semaines").upsert(ligne, { onConflict: "niveau_id,semaine" });
+  if (error) { msg("#m-saisie", "Refusé : " + error.message, false); return false; }
+  await chargerSaisie(true); return true;
+}
+$("#s-enregistrer").onclick = () => enregistrerSaisie(false);
+$("#s-soumettre").onclick = async () => {
+  if (!(await enregistrerSaisie(true))) return;
+  const manques = SA.lignes.filter(r => problemes(r).length).length;
+  if (manques && !confirm(`${manques} ligne(s) incomplète(s). Soumettre quand même ?`)) return;
+  if (await changerStatut("SOUMISE")) msg("#m-saisie", "Semaine soumise à la direction.", true);
+};
+$("#s-retirer").onclick = async () => { if (await changerStatut("BROUILLON")) msg("#m-saisie", "Soumission retirée : la semaine est de nouveau modifiable.", true); };
+$("#s-verifier").onclick = async () => { if ((lecteur() || await enregistrerSaisie(true)) && await changerStatut("VERIFIEE", "")) msg("#m-saisie", "Semaine marquée vérifiée.", true); };
+$("#s-renvoyer").onclick = async () => {
+  const c = prompt("Commentaire pour l'assistant (ce qu'il faut corriger) :"); if (c === null) return;
+  if (await changerStatut("A_CORRIGER", c.trim())) msg("#m-saisie", "Semaine renvoyée pour correction.", true);
+};
+$("#s-exporter").onclick = async () => {
+  if (!SA.D) return;
+  if (!verrouille() && !(await enregistrerSaisie(true))) return;
+  const r = await exporterTableau(SA.nid, SA.D, anneeSemaine(SA.D, SA.sem));
+  msg("#m-saisie", `« ${r.nom} » exporté : ${r.n} semaine(s), une feuille par semaine (dossier Téléchargements).`, true);
+};
+
+// ================================================================ export Excel (présentation des tableaux habituels)
+// school year of a week = year of its semesters ("2026-2027"); a level's semesters can run past December
+function anneeSemaine(D, sem) {
+  const de = D.seances.filter(x => x.semaine === sem && D.aff[x.affectation_id]).map(x => D.sem[D.aff[x.affectation_id].semestre_id]?.annee);
+  const couvre = D.semestres.filter(s => (!s.date_debut || s.date_debut <= plus(sem, 6)) && (!s.date_fin || s.date_fin >= sem)).map(s => s.annee);
+  return de.concat(couvre).find(Boolean) || anneeScolaire(sem);
+}
+// one workbook per level and school year, one sheet per week in date order, like the paper model
+async function exporterTableau(nid, D, annee) {
+  const n = niveau(nid), wb = new ExcelJS.Workbook();
+  const sems = [...new Set(D.seances.filter(x => D.sem[D.aff[x.affectation_id]?.semestre_id]?.annee === annee).map(x => x.semaine))].sort();
+  sems.forEach(s => feuilleSemaine(wb, nid, s, D, "", annee));
+  if (!sems.length) feuilleSemaine(wb, nid, SA.sem || anneeDebut(annee), D, "", annee);
+  const nom = `${n.code} TABLEAU DE SUIVI ${n.code} ${annee.replace(/\s*-\s*/, " - ")}`;
+  await telecharger(wb, nom + ".xlsx");
+  return { nom, n: sems.length };
+}
+const anneeDebut = a => (parseInt(a) || new Date().getFullYear()) + "-10-01";
+
+function logoExcel(wb) {
+  if (wb._logo === undefined) {
+    const m = getComputedStyle(document.querySelector(".logo")).backgroundImage.match(/base64,([^"')]+)/);
+    wb._logo = m ? wb.addImage({ base64: m[1], extension: "jpeg" }) : null;
+  }
+  return wb._logo;
+}
+function feuilleSemaine(wb, nid, sem, D, prefixe, annee) {
+  const n = niveau(nid), lignes = D.seances.filter(x => x.semaine === sem && D.aff[x.affectation_id] && (!annee || D.sem[D.aff[x.affectation_id].semestre_id]?.annee === annee));
+  let nom = nomOnglet(sem, n.type_semaine, prefixe), k = 2;
+  while (wb.getWorksheet(nom)) nom = nom.slice(0, 28) + " " + k++;
+  const ws = wb.addWorksheet(nom, { pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 }, views: [{ showGridLines: false }] });
+  [72.4, 76, 50.6, 24.1, 17.1, 12.3, 11.4, 14.9].forEach((w, i) => ws.getColumn(i + 1).width = w);
+  const jaune = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFFF00" } }, vert = { type: "pattern", pattern: "solid", fgColor: { argb: "FF00B050" } };
+  const med = { style: "medium" }, cadre = { top: med, left: med, bottom: med, right: med };
+  const police = (sz, b) => ({ name: "Calibri", size: sz, bold: !!b });
+  const bandeau = (r, t, fill, sz, haut) => {
+    ws.mergeCells(r, 1, r, 8); const c = ws.getCell(r, 1);
+    c.value = t; c.font = police(sz, true); c.fill = fill; c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    for (let i = 1; i <= 8; i++) ws.getCell(r, i).border = cadre;
+    ws.getRow(r).height = haut;
+  };
+  bandeau(1, titreSemaine(sem, n.type_semaine, false), jaune, 22, 29.25);
+  const logo = logoExcel(wb);   // rows 2-4 are empty in the model: logo top left, 190 x 60 px
+  if (logo !== null) { [2, 3, 4].forEach(i => ws.getRow(i).height = 18); ws.addImage(logo, { tl: { col: 0.04, row: 1.1 }, ext: { width: 190, height: 60 }, editAs: "oneCell" }); }
+  const ENT = ["Profs/Modules","Contenu du Cours","Objectif Pédagogique","Observation du Prof","Observation de la Classe","Actions Correctives","Cumul d'Heures","Taux de Présence"];
+  const blocs = [...new Set(lignes.map(x => D.aff[x.affectation_id]).sort((a, b) => comparer(D.ordre(a), D.ordre(b))).map(a => D.bloc(a)))];
+  let r = 5;
+  for (const bloc of blocs) {
+    const lb = lignes.filter(x => D.bloc(D.aff[x.affectation_id]) === bloc).sort((x, y) => comparer(ordreSeance(D, x), ordreSeance(D, y)));
+    bandeau(r, bloc, vert, 24, 32.25); r += 3;
+    ENT.forEach((t, i) => { const c = ws.getCell(r, i + 1); c.value = t; c.font = police(12, true); c.fill = jaune; c.border = cadre; c.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; });
+    ws.getRow(r).height = 32.25;
+    let debut = 0;
+    lb.forEach((x, j) => {
+      r++;
+      const a = D.aff[x.affectation_id], premier = lb[j - 1]?.affectation_id !== x.affectation_id, fin = lb[j + 1]?.affectation_id !== x.affectation_id;
+      if (premier) debut = r;
+      const pres = !SANS_COURS(x.type) && x.presents != null ? `${x.presents} SUR ${x.effectif ?? ""}`.trim() : "";
+      const vals = [premier ? libelle(a) : "", x.contenu, x.objectif, x.obs_prof, x.obs_classe, x.actions, premier ? `${D.cumul(a.id, sem, true)}H` : "", pres];
+      vals.forEach((v, i) => {
+        const c = ws.getCell(r, i + 1); c.value = v || null; c.font = police(12); c.border = cadre;
+        c.alignment = { vertical: "middle", wrapText: true, horizontal: i >= 6 ? "center" : "left" }; if (i === 6) c.fill = jaune;
+      });
+      ws.getRow(r).height = Math.max(19.5, 16 * Math.max(1, ...vals.map((v, i) => Math.ceil(String(v || "").length / [62, 65, 43, 20, 14, 10, 9, 12][i]))) + 2);
+      if (fin && r > debut) { ws.mergeCells(debut, 1, r, 1); ws.mergeCells(debut, 7, r, 7); }
+    });
+    r += 3;
+  }
+  if (!blocs.length) ws.getCell(5, 1).value = "Aucune séance enregistrée pour cette semaine.";
+  return ws;
+}
+async function telecharger(wb, nom) {
+  const buf = await wb.xlsx.writeBuffer();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  a.download = nom; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
+
+// ================================================================ vérification (direction)
+let LISTE = [];
+$("#v-charger").onclick = () => listerSemaines();
+async function listerSemaines() {
+  effacer("#m-verif");
+  const ids = $("#v-niveau").value ? [$("#v-niveau").value] : NIV.map(n => n.id), filtre = $("#v-statut").value;
+  const avant = new Map(LISTE.map(x => [x.nid + x.s, x.statut]));   // to make a changed status pop
+  LISTE = []; $("#v-liste").classList.add("charge");
+  try {
+    for (const nid of ids) {
+      const D = await donneesNiveau(nid, true), sems = new Set([...D.seances.map(x => x.semaine), ...D.semaines.map(x => x.semaine)]);
+      for (const s of sems) {
+        const st = D.semaines.find(x => x.semaine === s);
+        const statut = st?.statut || "BROUILLON";
+        if (filtre && statut !== filtre) continue;
+        LISTE.push({ nid, s, statut, st, n: D.seances.filter(x => x.semaine === s).length, ann: D.seances.filter(x => x.semaine === s && SANS_COURS(x.type)).length });
+      }
+    }
+  } catch (e) { return msg("#m-verif", "Chargement impossible : " + e.message, false); } finally { $("#v-liste").classList.remove("charge"); }
+  LISTE.sort((a, b) => (b.s.localeCompare(a.s)) || (niveau(a.nid).ordre - niveau(b.nid).ordre));
+  if (!LISTE.length) { $("#v-liste").innerHTML = `<p class="vide">Aucune semaine.</p>`; return; }
+  $("#v-liste").innerHTML = `<table><tr><th>Niveau</th><th>Semaine</th><th>Statut</th><th>Lignes</th><th>Annulés ou déprog.</th><th>Soumise le</th><th></th></tr>` +
+    LISTE.map((x, i) => `<tr><td>${esc(niveau(x.nid).code)}</td><td>${titreSemaine(x.s, niveau(x.nid).type_semaine)}</td>
+      <td><span class="statut st-${x.statut}${avant.has(x.nid + x.s) && avant.get(x.nid + x.s) !== x.statut ? " change" : ""}">${STATUTS[x.statut]}</span>${x.st?.commentaire ? `<div style="font-size:12px">${esc(x.st.commentaire)}</div>` : ""}</td>
+      <td>${x.n}</td><td>${x.ann}</td><td>${x.st?.soumise_le ? new Date(x.st.soumise_le).toLocaleDateString("fr-FR") : ""}</td>
+      <td style="white-space:nowrap"><button class="btn sec petit" data-ouvrir="${i}">Ouvrir</button> <button class="btn sec petit" data-dl="${i}">Excel</button>
+      ${x.statut !== "VERIFIEE" ? `<button class="btn petit" data-ok="${i}">Vérifiée</button>` : ""}
+      ${["SOUMISE","VERIFIEE"].includes(x.statut) ? `<button class="btn del petit" data-ko="${i}">Renvoyer</button>` : ""}</td></tr>`).join("") + `</table>`;
+  const l = $("#v-liste");
+  l.querySelectorAll("[data-ouvrir]").forEach(b => b.onclick = () => { const x = LISTE[+b.dataset.ouvrir]; $("#s-niveau").value = x.nid; $("#s-date").value = x.s; document.querySelector('#menu [data-o="saisie"]').click(); chargerSaisie(); });
+  l.querySelectorAll("[data-dl]").forEach(b => b.onclick = async () => { const x = LISTE[+b.dataset.dl], D = cacheNiveau[x.nid]; const r = await exporterTableau(x.nid, D, anneeSemaine(D, x.s)); msg("#m-verif", `« ${r.nom} » téléchargé (${r.n} semaine(s)).`, true); });
+  const statuer = async (x, statut, commentaire) => {
+    const { error } = await sb.from("semaines").upsert({ niveau_id: x.nid, semaine: x.s, statut, commentaire }, { onConflict: "niveau_id,semaine" });
+    if (error) return msg("#m-verif", "Refusé : " + error.message, false);
+    await listerSemaines(); msg("#m-verif", statut === "VERIFIEE" ? "Semaine vérifiée." : "Semaine renvoyée pour correction.", true);
+  };
+  l.querySelectorAll("[data-ok]").forEach(b => b.onclick = () => statuer(LISTE[+b.dataset.ok], "VERIFIEE", ""));
+  l.querySelectorAll("[data-ko]").forEach(b => b.onclick = () => { const c = prompt("Commentaire pour l'assistant :"); if (c !== null) statuer(LISTE[+b.dataset.ko], "A_CORRIGER", c.trim()); });
+}
+$("#v-tout").onclick = async () => {
+  if (!LISTE.length) return msg("#m-verif", "Afficher d'abord une liste.", false);
+  const faits = new Set(), noms = [];
+  for (const x of [...LISTE].sort((a, b) => niveau(a.nid).ordre - niveau(b.nid).ordre)) {
+    const D = cacheNiveau[x.nid], annee = anneeSemaine(D, x.s), cle = x.nid + annee;
+    if (faits.has(cle)) continue; faits.add(cle);
+    noms.push((await exporterTableau(x.nid, D, annee)).nom);
+  }
+  msg("#m-verif", "Téléchargé : " + noms.join(", ") + " (un classeur par niveau, une feuille par semaine).", true);
+};
+
+// ================================================================ cumuls : préparés et envoyés par l'assistant, lus par la direction et la programmation
+const CU = { liste: [], D: null, c: null };                             // c : cumul affiché { semestre_id, groupe_id, du, au, donnees, statut... }
+async function lireCumuls() {
+  // ponytail: les 200 derniers suffisent (environ un trimestre) ; ajouter un filtre par niveau si l'historique devient utile
+  const { data, error } = await sb.from("cumuls").select("*").order("au", { ascending: false }).order("envoye_le", { ascending: false }).limit(200);
+  if (error) throw error;
+  CU.liste = data;
+  const n = lecteur() ? data.filter(c => !c.lu_direction_le).length : 0;
+  $("#m-cumuls").textContent = n ? `Cumuls (${n} à lire)` : "Cumuls";
+}
+// direction : qui suit chaque niveau, et son dernier cumul envoyé
+async function suiviNiveaux() {
+  const [p, pn] = await Promise.all([sb.from("profils").select("id, nom, email, role"), sb.from("profil_niveaux").select("*")]); if (p.error || pn.error) throw p.error || pn.error;
+  $("#k-niveaux").innerHTML = `<table><tr><th>Niveau</th><th>Assistant(e) responsable</th><th>Dernier cumul envoyé</th></tr>${NIV.map(n => {
+    const q = p.data.filter(u => u.role === "ASSISTANT" && pn.data.some(x => x.profil_id === u.id && x.niveau_id === n.id)).map(u => u.nom || u.email), c = CU.liste.find(x => x.statut === "ENVOYE" && x.donnees.niveau === n.code);
+    return `<tr><td><b>${esc(n.code)}</b></td><td>${q.length ? esc(q.join(", ")) : '<span class="statut st-A_CORRIGER">Aucun assistant</span>'}${q.length > 1 ? ' <span class="statut st-A_CORRIGER">Plusieurs</span>' : ""}</td><td>${c ? `${cuPeriode(c.du, c.au)}, ${esc(c.donnees.groupe)}` : "Aucun"}</td></tr>`; }).join("")}</table>`;
+}
+async function ouvrirCumuls() {
+  effacer("#m-cumul"); CU.c = null; dessinerCumul();
+  try { await lireCumuls(); listerCumuls(); if (estDirection()) await suiviNiveaux(); if (!lecteur()) await choixCumul("niveau"); } catch (e) { msg("#m-cumul", "Chargement impossible : " + e.message, false); }
+}
+const affCumul = () => CU.D.affectations.filter(a => a.semestre_id === $("#k-semestre").value && a.groupe_id === $("#k-groupe").value);
+async function choixCumul(quoi) {
+  const nid = $("#k-niveau").value, n = niveau(nid); if (!n) return;
+  if (quoi === "niveau") {
+    const D = await donneesNiveau(nid, true); if ($("#k-niveau").value !== nid) return;
+    CU.D = D; const l = D.semestres.filter(x => x.date_debut && D.affectations.some(a => a.semestre_id === x.id)).sort((a, b) => a.date_debut.localeCompare(b.date_debut)), auj = iso(new Date());
+    const cours = l.filter(x => x.date_debut <= auj).at(-1) || l[0];
+    $("#k-semestre").innerHTML = l.map(x => `<option value="${x.id}" ${x === cours ? "selected" : ""}>${esc(x.nom)}, ${esc(x.annee)}</option>`).join("");
+    if (!l.length) msg("#m-cumul", "Aucun semestre daté pour ce niveau : la date de début se fixe dans « Paramétrage », onglet Semestres, ou à la programmation.", false); else effacer("#m-cumul");
+  }
+  if (quoi !== "groupe") {
+    const g = [...new Set(CU.D.affectations.filter(a => a.semestre_id === $("#k-semestre").value).map(a => a.groupe_id))].map(id => CU.D.grp[id]).sort((a, b) => a.nom.localeCompare(b.nom));
+    $("#k-groupe").innerHTML = g.map(x => `<option value="${x.id}">${esc(x.nom)}</option>`).join("");
+  }
+  // période proposée : la dernière semaine saisie pour la classe, sinon la semaine passée
+  const ids = affCumul().map(a => a.id), der = CU.D.seances.filter(x => ids.includes(x.affectation_id)).map(x => x.semaine).sort().at(-1), du = der || debutSemaine(plus(iso(new Date()), -7), n.type_semaine);
+  $("#k-du").value = du; $("#k-au").value = finSemaine(du, n.type_semaine);
+}
+for (const q of ["niveau", "semestre", "groupe"]) $("#k-" + q).onchange = () => { CU.c = null; dessinerCumul(); choixCumul(q).catch(e => msg("#m-cumul", "Chargement impossible : " + e.message, false)); };
+$("#k-calculer").onclick = async e => {
+  const b = e.currentTarget; b.disabled = true; effacer("#m-cumul");
+  try { await calculerCumul(); } catch (x) { msg("#m-cumul", "Calcul impossible : " + x.message, false); } finally { b.disabled = false; }
+};
+async function calculerCumul() {
+  const nid = $("#k-niveau").value, n = niveau(nid), du = $("#k-du").value, au = $("#k-au").value;
+  if (!$("#k-semestre").value || !$("#k-groupe").value || !du || !au) return msg("#m-cumul", "Choisir le semestre, le groupe et la période.", false);
+  if (au < du) return msg("#m-cumul", "La fin de la période doit être après son début.", false);
+  CU.D = await donneesNiveau(nid, true); await lireCumuls();
+  const semestre_id = $("#k-semestre").value, groupe_id = $("#k-groupe").value, s = CU.D.sem[semestre_id], aff = affCumul(), ids = aff.map(a => a.id);
+  let cr = []; for (let i = 0; i < ids.length; i += 80) cr = cr.concat(await lireTout(() => sb.from("creneaux").select("id, affectation_id, jour, debut, fin, statut").in("affectation_id", ids.slice(i, i + 80)).order("id")));
+  const deja = CU.liste.find(c => cuCle(c) === cuCle({ semestre_id, groupe_id, au }));
+  const lignes = lignesCumul({ aff: aff.map(a => ({ ...a, module: a.modules?.intitule || "", prof: a.profs?.nom === "PROFESSEUR A DEFINIR" ? "À définir" : `${a.profs?.civilite || ""} ${a.profs?.nom || ""}`.trim() })), seances: CU.D.seances, creneaux: cr, au, fin: s.date_fin || "", weekend: n.type_semaine === "SAM-DIM" });
+  const vides = []; for (let x = debutSemaine(du, n.type_semaine); x <= au; x = plus(x, 7)) if (!CU.D.seances.some(y => y.semaine === x && ids.includes(y.affectation_id))) vides.push(dateFr(x));
+  CU.c = { id: deja?.id, semestre_id, groupe_id, du, au, statut: deja?.statut || "BROUILLON", envoye_le: deja?.envoye_le, note: deja?.note || "", vides,
+    donnees: { niveau: n.code, semestre: s.nom, annee: s.annee, groupe: CU.D.grp[groupe_id].nom, debut: s.date_debut || "", fin: s.date_fin || "", lignes: garderManuel(lignes, deja?.donnees.lignes) } };
+  dessinerCumul();
+}
+function dessinerCumul() {
+  const c = CU.c, z = $("#k-corps"); z.hidden = !c; if (!c) return void (z.innerHTML = "");
+  const d = c.donnees, ro = lecteur() || c.lecture, r = resumeCumul(d), envoye = c.statut === "ENVOYE";
+  z.innerHTML = `<div class="bandeau" style="margin-top:0"><b>${esc(d.niveau)} ${esc(d.groupe)}, ${esc(d.semestre)}</b> <span>${cuPeriode(c.du, c.au)}</span>
+      <div style="margin-top:6px">${esc(r.texte)}</div>
+      ${c.vides?.length ? `<div class="alerte">Aucune séance saisie pour ${c.vides.length > 1 ? "les semaines" : "la semaine"} du ${c.vides.join(", du ")} : le cumul s'arrête aux semaines saisies.</div>` : ""}
+      ${envoye ? `<div style="margin-top:6px;font-size:13px">Envoyé le ${new Date(c.envoye_le).toLocaleDateString("fr-FR")}${c.envoye_nom ? " par " + esc(c.envoye_nom) : ""}.${ro ? ` ${cuLu(c)}` : " Un nouvel envoi remplace le précédent, qui devra être relu."}</div>` : ""}</div>
+    <div class="scroll" style="margin-top:12px">${vueCumul(d, !ro)}</div>
+    ${ro ? c.note ? `<p><b>Remarque de l'assistant(e) :</b> ${esc(c.note)}</p>` : "" : `<label style="margin-top:12px">Remarque pour la direction et la programmation (facultatif)<textarea id="k-note" maxlength="1000">${esc(c.note)}</textarea></label>`}
+    <div class="row" style="margin-top:12px">${ro ? "" : `<button class="btn" id="k-envoyer">${envoye ? "Envoyer de nouveau" : "Envoyer à la programmation et à la direction"}</button>${envoye ? "" : '<button class="btn sec" id="k-brouillon">Enregistrer le brouillon</button>'}`}
+      <button class="btn sec" id="k-word">Exporter en Word</button><button class="btn sec" id="k-fermer">Fermer</button></div>`;
+  z.querySelectorAll("[data-cu]").forEach(x => x.onchange = () => {
+    const l = d.lignes[+x.dataset.i], k = x.dataset.cu; l[k] = x.value.trim(); l.manuel = { ...l.manuel, [k]: true };
+    if (k === "fin") { c.note = $("#k-note").value; dessinerCumul(); }
+  });
+  $("#k-fermer").onclick = () => { CU.c = null; effacer("#m-cumul"); dessinerCumul(); };
+  $("#k-word").onclick = () => wordCumul(c);
+  if (ro) return;
+  $("#k-note").onchange = e => c.note = e.target.value.trim();
+  $("#k-envoyer").onclick = () => garderCumul("ENVOYE");
+  if (!envoye) $("#k-brouillon").onclick = () => garderCumul("BROUILLON");
+}
+async function wordCumul(c) { try { msg("#m-cumul", `« ${await exporterCumul(c.donnees, c.du, c.au)} » téléchargé.`, true); } catch (e) { msg("#m-cumul", "Export impossible : " + e.message, false); } }
+async function garderCumul(statut) {
+  const c = CU.c, b = $("#k-corps").querySelectorAll("button"); c.note = $("#k-note").value.trim();
+  if (statut === "ENVOYE" && c.vides?.length && !confirm("Des semaines de la période ne sont pas saisies. Envoyer ce cumul quand même ?")) return;
+  b.forEach(x => x.disabled = true);
+  const { data, error } = await sb.from("cumuls").upsert({ semestre_id: c.semestre_id, groupe_id: c.groupe_id, du: c.du, au: c.au, donnees: c.donnees, note: c.note, statut }, { onConflict: "semestre_id,groupe_id,au" }).select("*");
+  b.forEach(x => x.disabled = false);
+  if (error || !data?.length) return msg("#m-cumul", "Enregistrement refusé : " + (error?.message || "compte sans accès à ce niveau."), false);
+  CU.c = { ...c, ...data[0] }; dessinerCumul();
+  msg("#m-cumul", statut === "ENVOYE" ? "Cumul envoyé : la programmation et la direction le voient dans leur espace." : "Brouillon enregistré : la programmation et la direction ne le voient pas encore.", true);
+  try { await lireCumuls(); listerCumuls(); } catch (e) { console.warn(e.message); }
+}
+function listerCumuls() {
+  $("#k-titre").textContent = lecteur() ? "Cumuls reçus" : "Cumuls préparés et envoyés";
+  $("#k-liste").innerHTML = CU.liste.length ? `<table><tr><th>Classe</th><th>Période</th><th>Situation</th><th>Suivi</th><th></th></tr>${CU.liste.map((c, i) => { const d = c.donnees, env = c.statut === "ENVOYE", neuf = lecteur() && !c.lu_direction_le;
+    return `<tr><td><b>${esc(d.niveau)} ${esc(d.groupe)}</b><br>${esc(d.semestre)}</td><td>${cuPeriode(c.du, c.au)}</td><td>${esc(resumeCumul(d).texte)}</td>
+      <td><span class="statut st-${neuf ? "A_CORRIGER" : env ? "SOUMISE" : "BROUILLON"}">${neuf ? "À lire" : env ? "Envoyé" : "Brouillon"}</span>${env ? `<div style="font-size:12px">Le ${new Date(c.envoye_le).toLocaleDateString("fr-FR")}${c.envoye_nom ? " par " + esc(c.envoye_nom) : ""}. ${lecteur() ? "" : cuLu(c)}</div>` : ""}</td>
+      <td style="white-space:nowrap"><button class="btn sec petit" data-k="${i}">Ouvrir</button> <button class="btn sec petit" data-kw="${i}">Word</button></td></tr>`; }).join("")}</table>` : `<p class="vide">${lecteur() ? "Aucun cumul reçu pour le moment." : "Aucun cumul pour le moment. Choisir une classe et une période, puis « Calculer le cumul »."}</p>`;
+  $("#k-liste").querySelectorAll("[data-kw]").forEach(b => b.onclick = () => wordCumul(CU.liste[+b.dataset.kw]));
+  $("#k-liste").querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
+    const c = structuredClone(CU.liste[+b.dataset.k]); effacer("#m-cumul"); CU.c = { ...c, lecture: c.statut === "ENVOYE" }; dessinerCumul();   // une copie : corriger un cumul envoyé passe par « Calculer »
+    $("#k-corps").scrollIntoView({ block: "start", behavior: calme.matches ? "auto" : "smooth" });
+    if (lecteur() && !c.lu_direction_le) { const { error } = await sb.rpc("cumul_lu", { p_id: c.id }); if (!error) try { await lireCumuls(); listerCumuls(); if (CU.c?.id === c.id) { CU.c.lu_direction_le = new Date().toISOString(); dessinerCumul(); } } catch (e) { console.warn(e.message); } }
+  });
+}
+
+// ================================================================ comptes (direction)
+async function dessinerComptes() {
+  effacer("#m-comptes");
+  const [p, pn, nv] = await Promise.all([sb.from("profils").select("*").order("created_at"), sb.from("profil_niveaux").select("*"), sb.from("niveaux").select("*").order("ordre")]);
+  if (p.error) return msg("#m-comptes", p.error.message, false);
+  const niv = nv.data || [];
+  $("#c-liste").innerHTML = `<table><tr><th>Nom</th><th>E-mail</th><th>Rôle</th><th>Niveaux (assistant)</th><th>Inscrit le</th><th></th></tr>` +
+    p.data.map(u => `<tr data-u="${u.id}"><td><input data-c="nom" value="${esc(u.nom)}"></td><td>${esc(u.email)}</td>
+      <td><select data-c="role" ${u.id === moi.id ? "disabled" : ""}>${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${k === u.role ? "selected" : ""}>${v}</option>`).join("")}</select></td>
+      <td>${niv.map(n => `<label class="chk"><input type="checkbox" data-n="${n.id}" ${pn.data.some(x => x.profil_id === u.id && x.niveau_id === n.id) ? "checked" : ""}>${esc(n.code)}</label>`).join("")}</td>
+      <td>${new Date(u.created_at).toLocaleDateString("fr-FR")}</td>
+      <td style="white-space:nowrap"><button class="btn petit" data-enr>Enregistrer</button> <button class="btn sec petit" data-mdp>Mot de passe</button>
+      ${u.id === moi.id ? "" : `<button class="btn del petit" data-sup>Supprimer</button>`}</td></tr>`).join("") + `</table>`;
+  $("#c-liste").querySelectorAll("tr[data-u]").forEach(tr => {
+    const id = tr.dataset.u;
+    tr.querySelector("[data-enr]").onclick = async () => {
+      // un seul assistant par niveau : prévenir avant d'en donner un déjà suivi par quelqu'un d'autre
+      const pris = tr.querySelector('[data-c="role"]').value !== "ASSISTANT" ? [] : [...tr.querySelectorAll("[data-n]:checked")].flatMap(c => { const a = p.data.find(u => u.id !== id && u.role === "ASSISTANT" && pn.data.some(x => x.profil_id === u.id && x.niveau_id === c.dataset.n)); return a ? [`${niv.find(n => n.id === c.dataset.n).code} (${a.nom || a.email})`] : []; });
+      if (pris.length && !confirm(`Chaque niveau est suivi par un seul assistant. Déjà attribué : ${pris.join(", ")}. L'attribuer aussi à ce compte ?`)) return;
+      const maj = { nom: tr.querySelector('[data-c="nom"]').value.trim() };
+      if (id !== moi.id) maj.role = tr.querySelector('[data-c="role"]').value;
+      let { error } = await sb.from("profils").update(maj).eq("id", id);
+      if (!error) ({ error } = await sb.from("profil_niveaux").delete().eq("profil_id", id));
+      const coches = [...tr.querySelectorAll("[data-n]:checked")].map(c => ({ profil_id: id, niveau_id: c.dataset.n }));
+      if (!error && coches.length) ({ error } = await sb.from("profil_niveaux").insert(coches));
+      if (error) return msg("#m-comptes", "Refusé : " + error.message, false);
+      await dessinerComptes(); msg("#m-comptes", "Compte enregistré.", true);
+    };
+    tr.querySelector("[data-mdp]").onclick = async () => {
+      const m = prompt("Nouveau mot de passe provisoire (8 caractères minimum) :"); if (!m) return;
+      const r = await fonctionComptes({ action: "reinitialiser", user_id: id, password: m });
+      msg("#m-comptes", r.erreur || "Mot de passe changé : le communiquer à la personne.", !r.erreur);
+    };
+    const sup = tr.querySelector("[data-sup]");
+    if (sup) sup.onclick = async () => {
+      if (!confirm("Supprimer définitivement ce compte ? Les séances saisies sont conservées.")) return;
+      const r = await fonctionComptes({ action: "supprimer", user_id: id });
+      if (r.erreur) return msg("#m-comptes", r.erreur, false);
+      dessinerComptes(); msg("#m-comptes", "Compte supprimé.", true);
+    };
+  });
+}
+
+// ================================================================ paramétrage
+let PO = "attributions";
+document.querySelectorAll("#p-sous button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#p-sous button").forEach(x => x.classList.toggle("on", x === b)); PO = b.dataset.p; ouvrirParam();
+});
+$("#p-niveau").onchange = () => ouvrirParam();
+$("#p-semestre").onchange = () => ouvrirParam(false);
+
+async function ouvrirParam(majSemestres = true) {
+  effacer("#m-param");
+  const nid = $("#p-niveau").value;
+  $("#p-l-niveau").style.display = ["semestres","groupes","attributions"].includes(PO) ? "" : "none";
+  $("#p-l-semestre").style.display = PO === "attributions" ? "" : "none";
+  const aide = {
+    attributions: "Pour le semestre choisi, une ligne par cours : groupe (ou regroupement), professeur, module, filières, volume, heures par séance, effectif, dates. Un cours suivi ensemble par plusieurs filières ou classes tient sur une seule ligne : filières séparées par des tirets (TL - CI - MAN) et effectif total. La date de fin, facultative, arrête le module (utile quand un groupe en retard fait son tronc commun pendant le semestre des autres).",
+    semestres: "Créer les semestres du niveau (ex. TRONC COMMUN, SEMESTRE 1) avec leurs dates. Un semestre sans date de début n'apparaît pas encore dans la saisie ni sur les liens des professeurs. L'ordre fixe l'ordre des blocs dans le tableau.",
+    groupes: "Créer les groupes du tronc commun (GROUPE A, GROUPE B...) et les regroupements de la spécialisation (GROUPE A,B ; GROUPE A-C ; GROUPE C,D ; GROUPE E,F...). Chaque semestre et groupe forme un bloc du tableau.",
+    profs: "Liste des professeurs (commune à tous les niveaux). Chaque professeur a un lien personnel pour envoyer le contenu de ses cours depuis son téléphone ou son ordinateur : « WhatsApp » ouvre un message prêt à lui envoyer (numéro au format 77 123 45 67), « Changer » désactive l'ancien lien s'il a été perdu ou partagé. Un professeur décoché « Actif » ne peut plus utiliser son lien.",
+    modules: "Liste des modules (commune à tous les niveaux) avec leur volume horaire habituel.",
+    niveaux: "Niveaux d'étude. Semaine LUN-SAM (Licence) ou SAM-DIM (Master).",
+  };
+  $("#p-aide").textContent = aide[PO];
+  if (PO === "attributions" && majSemestres) {
+    const { data } = await sb.from("semestres").select("*").eq("niveau_id", nid).order("annee", { ascending: false }).order("ordre");
+    $("#p-semestre").innerHTML = (data || []).map(s => `<option value="${s.id}">${esc(s.annee)} · ${esc(s.nom)}</option>`).join("") || `<option value="">(créer d'abord un semestre)</option>`;
+  }
+  const lst = async (t, cols, ord) => { const { data } = await sb.from(t).select(cols).order(ord); return data || []; };
+  if (PO === "niveaux") return editeur({ table: "niveaux", ordre: "ordre", cols: [
+      { f: "code", l: "Code (L1, M2...)" }, { f: "libelle", l: "Libellé" },
+      { f: "type_semaine", l: "Semaine", type: "select", options: [["LUN-SAM","Lundi au samedi"],["SAM-DIM","Samedi et dimanche"]] },
+      { f: "ordre", l: "Ordre", type: "number" }], defauts: () => ({ type_semaine: "LUN-SAM", ordre: 9 }), apres: () => demarrer() });
+  if (PO === "profs") return editeur({ table: "profs", ordre: "nom", cols: [
+      { f: "civilite", l: "Civilité", type: "select", options: ["M.","Mme","Mlle","Dr","Pr"].map(x => [x, x]) },
+      { f: "nom", l: "Nom" }, { f: "prenom", l: "Prénom" }, { f: "telephone", l: "Téléphone" }, { f: "actif", l: "Actif", type: "check" },
+      { f: "jeton", l: "Lien de saisie du professeur", type: "rendu", rendu: (r, i) => r.id && r.jeton
+          ? `<span style="white-space:nowrap"><button class="btn sec petit" data-lien="copier" data-j="${i}">Copier</button> <button class="btn sec petit" data-lien="wa" data-j="${i}">WhatsApp</button> <button class="btn del petit" data-lien="changer" data-j="${i}">Changer</button></span>`
+          : `<span style="color:var(--gris);font-size:12px">après « Enregistrer »</span>` }],
+      defauts: () => ({ civilite: "M.", actif: true }), brancher: brancherLiensProfs });
+  if (PO === "modules") return editeur({ table: "modules", ordre: "intitule", cols: [{ f: "intitule", l: "Intitulé du module" }, { f: "volume_defaut", l: "Volume habituel (H)", type: "number" }], defauts: () => ({ volume_defaut: 20 }) });
+  if (!nid) return $("#p-table").innerHTML = `<p class="vide">Aucun niveau.</p>`;
+  if (PO === "semestres") return editeur({ table: "semestres", ordre: "ordre", filtre: ["niveau_id", nid], cols: [
+      { f: "annee", l: "Année (2026-2027)" }, { f: "nom", l: "Nom", liste: "dl-semestre" }, { f: "date_debut", l: "Début", type: "date" },
+      { f: "date_fin", l: "Fin", type: "date" }, { f: "ordre", l: "Ordre", type: "number" }],
+      defauts: () => ({ annee: anneeScolaire(), ordre: 1 }) });
+  if (PO === "groupes") return editeur({ table: "groupes", ordre: "nom", filtre: ["niveau_id", nid], cols: [{ f: "nom", l: "Nom du groupe ou du regroupement", liste: "dl-groupe" }] });
+  const sid = $("#p-semestre").value;
+  if (!sid) return $("#p-table").innerHTML = `<p class="vide">Créer d'abord un semestre pour ce niveau (onglet Semestres).</p>`;
+  const [groupes, modules, profs] = await Promise.all([
+    (async () => (await sb.from("groupes").select("id, nom").eq("niveau_id", nid).order("nom")).data || [])(),
+    lst("modules", "id, intitule, volume_defaut", "intitule"), lst("profs", "id, civilite, nom, prenom, actif", "nom")]);
+  if (!groupes.length) return $("#p-table").innerHTML = `<p class="vide">Créer d'abord un groupe pour ce niveau (onglet Groupes).</p>`;
+  return editeur({ table: "affectations", ordre: "filieres", filtre: ["semestre_id", sid], cols: [
+    { f: "groupe_id", l: "Groupe", type: "select", options: groupes.map(g => [g.id, g.nom]) },
+    { f: "prof_id", l: "Professeur", type: "select", options: profs.filter(p => p.actif).map(p => [p.id, `${p.civilite} ${p.nom} ${p.prenom}`.trim()]) },
+    { f: "module_id", l: "Module", type: "select", options: modules.map(m => [m.id, m.intitule]), auChange: (r, v) => { const m = modules.find(x => x.id === v); if (m && !r.id) r.volume = m.volume_defaut; } },
+    { f: "filieres", l: "Filières (ex. TL - CI - MAN)" }, { f: "volume", l: "Volume (H)", type: "number" },
+    { f: "heures_seance", l: "H / séance", type: "number" }, { f: "effectif", l: "Effectif total", type: "number" }, { f: "date_debut", l: "Début", type: "date" }, { f: "date_fin", l: "Fin (facultatif)", type: "date" }],
+    defauts: () => ({ groupe_id: groupes[0].id, volume: 20, heures_seance: 3 }), vide: !profs.length || !modules.length ? "Ajouter d'abord des professeurs et des modules (onglets Professeurs et Modules)." : "",
+    apres: () => { delete cacheNiveau[nid]; } });
+}
+// professor's personal link: the page address + his secret; sent by the assistant from his own WhatsApp
+const lienProf = jeton => location.origin + location.pathname + "#prof=" + jeton;
+function brancherLiensProfs(lignes) {
+  $("#p-table").querySelectorAll("[data-lien]").forEach(b => b.onclick = async () => {
+    const r = lignes[+b.dataset.j], qui = `${r.civilite} ${r.nom}`, lien = lienProf(r.jeton);
+    if (b.dataset.lien === "copier") {
+      try { await navigator.clipboard.writeText(lien); msg("#m-param", `Lien de ${qui} copié : le coller dans un message pour le lui envoyer.`, true); }
+      catch { prompt("Copier ce lien :", lien); }
+      return;
+    }
+    if (b.dataset.lien === "wa") {
+      const texte = `Bonjour ${qui}, voici votre lien personnel ${parent.DEMO.ecole.nom} pour indiquer le contenu de vos cours à la fin de chaque séance, depuis votre téléphone ou votre ordinateur :\n${lien}\nCe lien vous est réservé : merci de ne pas le partager.`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(texte)}`, "_blank", "noopener");
+      return;
+    }
+    if (!confirm(`Changer le lien de ${qui} ? L'ancien lien ne marchera plus : il faudra lui envoyer le nouveau.`)) return;
+    const jeton = crypto.randomUUID(), { error } = await sb.from("profs").update({ jeton }).eq("id", r.id);
+    if (error) return msg("#m-param", "Changement refusé : " + error.message, false);
+    r.jeton = jeton; msg("#m-param", `Nouveau lien créé pour ${qui}. L'envoyer avec « WhatsApp » ou « Copier ».`, true);
+  });
+}
+function anneeScolaire(isoD) { const d = isoD ? jour(isoD) : new Date(), y = d.getFullYear(); return d.getMonth() >= 8 ? `${y}-${y + 1}` : `${y - 1}-${y}`; }
+
+// generic editable table: load, add, edit, save (upsert), delete
+async function editeur(cfg) {
+  let q = sb.from(cfg.table).select("*"); if (cfg.filtre) q = q.eq(cfg.filtre[0], cfg.filtre[1]);
+  const { data, error } = await q.order(cfg.ordre);
+  if (error) return msg("#m-param", error.message, false);
+  const lignes = data.map(x => ({ ...x }));
+  const champ = (c, r, i) => {
+    const v = r[c.f];
+    if (c.type === "select") return `<select data-i="${i}" data-f="${c.f}"><option value=""></option>${c.options.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+    if (c.type === "rendu") return c.rendu(r, i);
+    if (c.type === "check") return `<input type="checkbox" data-i="${i}" data-f="${c.f}" ${v ? "checked" : ""} style="width:auto">`;
+    return `<input data-i="${i}" data-f="${c.f}" type="${c.type || "text"}" ${c.liste ? `list="${c.liste}"` : ""} value="${esc(v)}">`;
+  };
+  const dessiner = () => {
+    $("#p-table").innerHTML = (cfg.vide ? `<p class="vide">${esc(cfg.vide)}</p>` : "") + `<div class="scroll"><table><tr>${cfg.cols.map(c => `<th>${esc(c.l)}</th>`).join("")}<th></th></tr>` +
+      (lignes.length ? lignes.map((r, i) => `<tr>${cfg.cols.map(c => `<td>${champ(c, r, i)}</td>`).join("")}<td><button class="btn del petit" data-sup="${i}" title="Supprimer">×</button></td></tr>`).join("")
+                     : `<tr><td colspan="${cfg.cols.length + 1}" class="vide">Aucune ligne.</td></tr>`) +
+      `</table></div><div class="row" style="margin-top:10px"><button class="btn sec" id="p-ajout">Ajouter une ligne</button><button class="btn" id="p-enr">Enregistrer</button></div>`;
+    $("#p-table").querySelectorAll("[data-f]").forEach(x => x.onchange = () => {
+      const r = lignes[+x.dataset.i], c = cfg.cols.find(c => c.f === x.dataset.f);
+      r[c.f] = c.type === "check" ? x.checked : c.type === "number" ? (x.value === "" ? null : +x.value) : (x.value === "" ? null : (c.type === "select" || c.type === "date" ? x.value : x.value.trim().toUpperCase()));
+      if (c.type !== "select" && c.type !== "check" && c.type !== "date" && c.type !== "number") x.value = r[c.f] ?? "";
+      r._modifie = true;
+      if (c.auChange) { c.auChange(r, x.value); dessiner(); }
+    });
+    $("#p-table").querySelectorAll("[data-sup]").forEach(b => b.onclick = async () => {
+      const r = lignes[+b.dataset.sup];
+      if (r.id) {
+        if (!confirm("Supprimer cette ligne ?")) return;
+        const { error } = await sb.from(cfg.table).delete().eq("id", r.id);
+        if (error) return msg("#m-param", "Suppression refusée : " + (error.code === "23503" ? "cette ligne est utilisée ailleurs." : error.message), false);
+      }
+      lignes.splice(+b.dataset.sup, 1); dessiner(); cfg.apres?.();
+    });
+    cfg.brancher?.(lignes);
+    $("#p-ajout").onclick = () => { lignes.push({ ...(cfg.defauts?.() || {}), ...(cfg.filtre ? { [cfg.filtre[0]]: cfg.filtre[1] } : {}), _modifie: true }); dessiner(); };
+    $("#p-enr").onclick = async () => {
+      const aEnr = lignes.filter(r => r._modifie).map(r => { const o = { ...r }; delete o._modifie; if (!o.id) delete o.id; return o; });
+      if (!aEnr.length) return msg("#m-param", "Rien à enregistrer.", true);
+      for (const o of aEnr) {
+        const { error } = o.id ? await sb.from(cfg.table).update(o).eq("id", o.id) : await sb.from(cfg.table).insert(o);
+        if (error) return msg("#m-param", "Enregistrement refusé : " + (error.code === "23505" ? "doublon (cette ligne existe déjà)." : error.code === "23502" ? "une case obligatoire est vide." : error.message), false);
+      }
+      msg("#m-param", "Enregistré.", true); cfg.apres?.(); editeur(cfg);
+    };
+  };
+  dessiner();
+}
+
+// ================================================================ espace professeur (lien personnel, sans compte)
+// The link carries the professor's secret (#prof=...). Two database functions are the only way in:
+// prof_portail (his modules and recent sessions) and prof_enregistrer (one session of one of his modules).
+const PF = { jeton: (location.hash.match(/prof=([0-9a-f-]{36})/i) || [])[1] || null, d: null, date: null };
+const TYPES_PROF = TYPES.filter(t => !SANS_COURS(t));
+
+async function portailProf() {
+  ecran("prof"); effacer("#m-prof");
+  const [{ data, error }, dispo] = await Promise.all([sb.rpc("prof_portail", { p_jeton: PF.jeton }), sb.rpc("prof_dispo", { p_jeton: PF.jeton })]);
+  PF.dispo = dispo.error ? null : dispo.data;
+  if (error) { $("#pf-bonjour").textContent = "Connexion impossible"; return msg("#m-prof", "Vérifiez la connexion internet puis rechargez la page.", false); }
+  if (!data) { $("#pf-bonjour").textContent = "Lien non valable"; return msg("#m-prof", "Ce lien n'est plus valable. Demandez un nouveau lien à l'assistant de suivi des cours.", false); }
+  PF.d = data; if (!PF.date) PF.date = data.aujourdhui;
+  $("#pf-bonjour").textContent = `Bonjour ${data.prof.civilite} ${data.prof.nom}`;
+  $("#pf-intro").textContent = "Avant de quitter la salle, indiquez ce qui a été fait pendant le cours. L'assistant de suivi le reporte ensuite dans le tableau de la semaine.";
+  if (PF.dispo && /&dispo\b/.test(location.hash)) { $("#pf-intro").textContent = "Le service de la programmation prépare les emplois du temps et a besoin de vos disponibilités."; return dispoProf(); }   // link sent by the scheduler
+  listeCoursProf();
+}
+// modules running in the week of the chosen date, same rule as the weekly entry (dates, remaining volume)
+function coursDuJour() {
+  return PF.d.modules.filter(m => {
+    const deb = debutSemaine(PF.date, m.type_semaine), fin = finSemaine(deb, m.type_semaine);
+    if ((m.debut && m.debut > fin) || (m.fin && m.fin < deb)) return false;
+    return !+m.volume || +m.cumul < +m.volume || PF.d.seances.some(s => s.affectation_id === m.affectation_id && s.semaine === deb);
+  });
+}
+const envoiDuJour = m => PF.d.seances.find(s => s.affectation_id === m.affectation_id && s.jour === PF.date);
+const detailCours = m => [m.niveau, m.semestre, m.groupe, m.filieres].filter(Boolean).join(" · ");
+
+function listeCoursProf() {
+  effacer("#m-prof");
+  const auj = PF.d.aujourdhui, mods = coursDuJour();
+  $("#pf-corps").innerHTML = `<label>Date du cours<input type="date" id="pf-date" value="${PF.date}" min="${plus(auj, -7)}" max="${auj}"></label>
+    <p class="question">Quel cours venez-vous de faire ?</p>` +
+    (mods.length ? mods.map((m, i) => `<button class="choix" data-m="${i}" style="--i:${i}"><b>${esc(m.module)}</b><span>${esc(detailCours(m))}</span>
+        ${envoiDuJour(m) ? `<em>Déjà envoyé pour cette date : toucher pour corriger</em>` : ""}</button>`).join("")
+      : `<p class="vide">Aucun cours prévu pour vous à cette date. En cas d'erreur, prévenez l'assistant de suivi.</p>`);
+  if (PF.dispo) {                                                        // absent while the database does not know the function yet
+    $("#pf-corps").insertAdjacentHTML("beforeend", `<p class="question">Vos disponibilités pour l'emploi du temps</p><button class="choix" id="pf-dispo"><b>Mes disponibilités</b><span>${PF.dispo.plages ? esc(texteDispo(PF.dispo.plages)) : "Indiquez les jours et heures où vous pouvez faire cours"}</span>${PF.dispo.plages ? "<em>Toucher pour modifier</em>" : ""}</button>`);
+    $("#pf-dispo").onclick = dispoProf;
+  }
+  $("#pf-date").onchange = e => { if (e.target.value) { PF.date = e.target.value; listeCoursProf(); } };
+  document.querySelectorAll("#pf-corps [data-m]").forEach(b => b.onclick = () => formulaireProf(mods[+b.dataset.m]));
+}
+
+function dispoProf() {
+  effacer("#m-prof");
+  $("#pf-corps").innerHTML = `<button class="lien" id="pf-retour">Retour</button><div class="carte"><h3>Mes disponibilités</h3>
+      <div class="meta">Cochez tous les moments où vous pouvez faire cours à ${parent.DEMO.ecole.nom}. Plus vous en cochez, plus il est facile de placer vos cours.</div>
+      <form id="pf-fdispo">${grilleDispo(PF.dispo.plages)}
+        <label>Remarque (facultatif)<input id="pf-note" maxlength="300" value="${esc(PF.dispo.note)}" placeholder="Ex. : absent du 1er au 15 février"></label>
+        <button class="btn large" type="submit">Enregistrer mes disponibilités</button></form></div>`;
+  $("#pf-retour").onclick = () => listeCoursProf();
+  $("#pf-fdispo").onsubmit = async e => {
+    e.preventDefault();
+    const plages = lireGrille(e.target), note = $("#pf-note").value.trim(), b = e.target.querySelector("button");
+    if (!plages.length) return msg("#m-prof", "Cochez au moins un moment où vous êtes disponible.", false);
+    b.disabled = true;
+    const { error } = await sb.rpc("prof_dispo_enregistrer", { p_jeton: PF.jeton, p_plages: plages, p_note: note });
+    if (error) { b.disabled = false; return msg("#m-prof", error.code === "P0001" ? error.message : "Envoi impossible : vérifiez la connexion internet et réessayez.", false); }
+    PF.dispo = { plages, note }; listeCoursProf(); msg("#m-prof", "Merci, vos disponibilités sont enregistrées.", true);
+  };
+}
+
+function formulaireProf(m) {
+  effacer("#m-prof");
+  const deb = debutSemaine(PF.date, m.type_semaine), s = envoiDuJour(m);
+  const verrou = PF.d.verrous.some(v => v.niveau_id === m.niveau_id && v.semaine === deb);
+  const autre = PF.d.seances.some(x => x.affectation_id === m.affectation_id && x.semaine === deb && x !== s && x.contenu && !SANS_COURS(x.type));
+  const type = s?.type || (!+m.cumul ? "PRISE DE CONTACT" : autre ? "RATTRAPAGE" : "COURS");
+  $("#pf-corps").innerHTML = `<button class="lien" id="pf-retour">Changer de cours</button>
+    <div class="carte"><h3>${esc(m.module)}</h3>
+      <div class="meta">${esc(detailCours(m))}<br>Cours du <b>${dateFr(PF.date)}</b> · Heures déjà faites : <b>${esc(m.cumul)} H</b> sur ${esc(m.volume)} H</div>
+      ${s ? `<p class="meta" style="color:var(--ok)"><b style="color:inherit">Déjà envoyé pour cette date.</b> Vous pouvez corriger puis renvoyer.</p>` : ""}
+      ${verrou ? `<p class="alerte">Le tableau de cette semaine est déjà transmis à la direction : donnez le contenu à l'assistant de suivi.</p>` : ""}
+      <form id="pf-form">
+        <div class="duo">
+          <label>Type de séance<select id="pf-type">${TYPES_PROF.map(t => `<option ${t === type ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+          <label>Heures faites<input id="pf-heures" type="number" inputmode="decimal" min="0.5" max="12" step="0.5" required value="${esc(s?.heures ?? m.heures_seance)}"></label>
+        </div>
+        <label>Contenu du cours<textarea id="pf-contenu" rows="4" required maxlength="2000" placeholder="Ex. : CHAPITRE 2, LES ANNUITES. EXERCICES 1 A 3">${esc(s?.contenu)}</textarea></label>
+        <label>Objectif pédagogique<textarea id="pf-objectif" rows="3" maxlength="1000" placeholder="Ex. : SAVOIR CALCULER LA VALEUR ACQUISE D'UNE SUITE D'ANNUITES">${esc(s?.objectif)}</textarea></label>
+        <label>Nombre d'étudiants présents${m.effectif != null ? ` (sur ${esc(m.effectif)} inscrits)` : ""}
+          <input id="pf-presents" type="number" inputmode="numeric" min="0" ${m.effectif != null ? `max="${esc(m.effectif)}"` : ""} required value="${esc(s?.presents)}"></label>
+        <label>Observation (facultatif)<input id="pf-obs" list="dl-obs" maxlength="500" value="${esc(s?.obs_prof || "NEANT")}"></label>
+        <button class="btn large" id="pf-envoyer" type="submit" ${verrou ? "disabled" : ""}>${s ? "Renvoyer la correction" : "Envoyer"}</button>
+      </form>
+      <button class="btn sec large" id="pf-exo" type="button">Exercices et supports pour la classe</button>
+    </div>`;
+  $("#pf-retour").onclick = () => listeCoursProf();
+  $("#pf-exo").onclick = () => { effacer("#m-prof"); exercicesProf(m); };
+  $("#pf-form").onsubmit = async e => {
+    e.preventDefault();
+    const b = $("#pf-envoyer"), texte = b.textContent; b.disabled = true; b.textContent = "Envoi en cours...";
+    const { data, error } = await sb.rpc("prof_enregistrer", { p_jeton: PF.jeton, p_affectation: m.affectation_id, p_jour: PF.date,
+      p_type: $("#pf-type").value, p_heures: +$("#pf-heures").value, p_contenu: $("#pf-contenu").value, p_objectif: $("#pf-objectif").value,
+      p_presents: $("#pf-presents").value === "" ? null : +$("#pf-presents").value, p_obs_prof: $("#pf-obs").value });
+    if (error) {
+      b.disabled = false; b.textContent = texte;
+      return msg("#m-prof", error.code === "P0001" ? error.message : "Envoi impossible : vérifiez la connexion internet et réessayez.", false);
+    }
+    $("#pf-corps").innerHTML = `<div class="envoye"><svg class="coche" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"/><path d="M15 27l7 7 15-15"/></svg>
+      <div><b>Merci, c'est enregistré.</b>${esc(m.module)}, cours du ${dateFr(PF.date)}.
+      Vous pouvez fermer cette page. Pour corriger, rouvrez votre lien.</div></div>
+      <button class="btn sec large" id="pf-autre">Remplir un autre cours</button>`;
+    $("#pf-autre").onclick = () => portailProf();
+  };
+}
+
+// ================================================================ exercices et supports (assistant : base ; professeur : lien personnel)
+const TYPES_EXO = { EXERCICE: "Exercice", DEVOIR: "Devoir à rendre", SUPPORT: "Support de cours" };
+const lienSur = u => /^https?:\/\//i.test(u || "") ? `<br><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">Ouvrir le lien</a>` : "";
+// zone: container; liste: rows; ajouter(o) and supprimer(id) return an error text or nothing; suppr(x): may this row be removed here
+function dessinerExercices(zone, liste, suppr, ajouter, supprimer) {
+  zone.innerHTML = (liste.length ? liste.map(x => `<div class="carte"><b>${esc(x.titre)}</b><div class="meta">${TYPES_EXO[x.type]}${x.echeance ? ", à rendre le " + dateFr(x.echeance) : ""}${x.par_prof ? ", ajouté par le professeur" : ""}${x.consigne ? `<br><span style="white-space:pre-line">${esc(x.consigne)}</span>` : ""}${lienSur(x.lien)}</div>
+      ${suppr(x) ? `<button type="button" class="btn del petit" data-xsup="${x.id}" style="margin-top:8px">Supprimer</button>` : ""}</div>`).join("") : `<p class="vide">Aucun exercice ni support pour ce module.</p>`) +
+    `<form class="carte"><b>Ajouter</b><label>Type<select name="type">${Object.entries(TYPES_EXO).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label><br>
+      <label>Titre<input name="titre" required maxlength="200"></label><br><label>Consigne (facultatif)<textarea name="consigne" rows="3" maxlength="4000"></textarea></label><br>
+      <label>Lien vers le document (facultatif, Drive par exemple)<input type="url" name="lien" maxlength="1000" pattern="https?://.+" placeholder="https://"></label><br>
+      <label>À rendre le (facultatif)<input type="date" name="echeance"></label><br><button class="btn">Publier pour la classe</button></form>`;
+  zone.querySelectorAll("[data-xsup]").forEach(b => b.onclick = async () => { if (confirm("Supprimer cet élément ? Les étudiants ne le verront plus.")) { b.disabled = true; await supprimer(b.dataset.xsup); b.disabled = false; } });
+  zone.querySelector("form").onsubmit = async e => {
+    e.preventDefault(); const v = Object.fromEntries(new FormData(e.target)), b = e.target.querySelector("button"); b.disabled = true;
+    await ajouter({ type: v.type, titre: v.titre.trim(), consigne: v.consigne.trim(), lien: v.lien.trim(), echeance: v.echeance || null }); b.disabled = false;
+  };
+}
+async function ouvrirExercices() {
+  if (!$("#x-niveau").options.length) $("#x-niveau").innerHTML = $("#s-niveau").innerHTML;
+  effacer("#m-exo");
+  let D; try { D = await donneesNiveau($("#x-niveau").value); } catch (e) { return msg("#m-exo", "Chargement impossible : " + e.message, false); }
+  const l = D.affectations.filter(a => D.sem[a.semestre_id]?.date_debut).sort((a, b) => comparer(D.ordre(a), D.ordre(b)));
+  $("#x-aff").innerHTML = l.map(a => `<option value="${a.id}">${esc(D.bloc(a))} : ${esc(libelle(a))}</option>`).join("");
+  listerExercices();
+}
+async function listerExercices() {
+  const a = $("#x-aff").value; if (!a) { $("#x-corps").innerHTML = `<p class="vide">Aucun module en cours pour ce niveau.</p>`; return; }
+  const { data, error } = await sb.from("exercices").select("*").eq("affectation_id", a).order("created_at", { ascending: false });
+  if (error) return msg("#m-exo", "Chargement impossible : " + error.message, false);
+  if ($("#x-aff").value !== a) return;                                  // another module was chosen meanwhile
+  const fin = async ({ error }, t) => { if (error) return msg("#m-exo", "Refusé : " + error.message, false); await listerExercices(); msg("#m-exo", t, true); };
+  dessinerExercices($("#x-corps"), data, () => true, async o => fin(await sb.from("exercices").insert({ ...o, affectation_id: a }), "Publié pour la classe."), async id => fin(await sb.from("exercices").delete().eq("id", id), "Supprimé."));
+}
+$("#x-niveau").onchange = ouvrirExercices; $("#x-aff").onchange = () => { effacer("#m-exo"); listerExercices(); };
+async function exercicesProf(m) {
+  $("#pf-corps").innerHTML = `<button class="lien" id="pf-retour">Changer de cours</button><h3>${esc(m.module)}</h3><div class="meta">${esc(detailCours(m))}</div><div id="pf-exos"></div>`;
+  $("#pf-retour").onclick = () => listeCoursProf();
+  const { data, error } = await sb.rpc("prof_exercices", { p_jeton: PF.jeton });
+  if (error) return msg("#m-prof", "Chargement impossible : vérifiez la connexion internet.", false);
+  if (!$("#pf-exos")) return;
+  const fin = async ({ error }, t) => { if (error) return msg("#m-prof", error.code === "P0001" ? error.message : "Envoi impossible : vérifiez la connexion internet et réessayez.", false); await exercicesProf(m); msg("#m-prof", t, true); };
+  dessinerExercices($("#pf-exos"), data.filter(x => x.affectation_id === m.affectation_id), x => x.par_prof,
+    async o => fin(await sb.rpc("prof_exercice_ajouter", { p_jeton: PF.jeton, p_affectation: m.affectation_id, p_type: o.type, p_titre: o.titre, p_consigne: o.consigne, p_lien: o.lien, p_echeance: o.echeance }), "Publié pour la classe."),
+    async id => fin(await sb.rpc("prof_exercice_supprimer", { p_jeton: PF.jeton, p_id: id }), "Supprimé."));
+}
+
+// ================================================================ démarrage
+if (PF.jeton) portailProf(); else demarrer();
+</script>
+</body>
+</html>
