@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Prototype, suivi et programmation des cours</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231d4a3f'/%3E%3Cpath d='M7 9h18M7 16h18M7 23h11' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23212854'/%3E%3Cpath d='M7 9h18M7 16h18M7 23h11' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
 <style>
   @font-face { font-family:Archivo; src:url(app/lib/Archivo.ttf); font-weight:100 900; font-stretch:62% 125%; }
-  :root { --marine:#1d4a3f; --rouge:#b4621a; --encre:#22292c; --gris:#565f64; --trait:color-mix(in srgb, var(--marine) 18%, #fff); }
+  :root { --marine:#212854; --rouge:#d22f2c; --encre:#1b2040; --gris:#5a6080; --trait:color-mix(in srgb, var(--marine) 18%, #fff); }
   * { box-sizing:border-box; }
   html, body { height:100%; margin:0; }
   body { display:flex; flex-direction:column; font:15px/1.5 Archivo, system-ui, sans-serif; color:var(--encre); background:#fff; }
@@ -18,32 +18,19 @@
   [hidden] { display:none !important; }
 
   /* barre du présentateur */
-  #barre { display:flex; align-items:center; gap:6px 14px; padding:7px 16px; background:#22292c; color:#fff; font-size:13.5px; }
+  #barre { display:flex; align-items:center; gap:6px 14px; padding:7px 16px; background:#14182f; color:#fff; font-size:13.5px; }
   #roles { display:flex; gap:2px; overflow-x:auto; }
   #barre button { background:none; border:0; color:#ffffffd0; padding:7px 11px; border-radius:6px; white-space:nowrap; }
   #barre button:hover { color:#fff; background:#ffffff1c; }
-  #roles button[aria-pressed="true"] { background:#fff; color:#22292c; font-weight:600; }
-  #outils { margin-left:auto; display:flex; gap:2px; }
-  #conseil { padding:8px 27px; font-size:13.5px; background:color-mix(in srgb, var(--marine) 9%, #fff); border-bottom:1px solid var(--trait); }
-  #conseil b { font-weight:600; }
+  #roles button[aria-pressed="true"] { background:#fff; color:#14182f; font-weight:600; }
+  #outils { display:flex; gap:2px; }
+  #avis { font-size:12.5px; color:#ffffffa8; margin-left:auto; }
   iframe { flex:1; width:100%; border:0; min-height:0; }
 
-  /* accueil */
-  #accueil { flex:1; overflow:auto; display:grid; grid-template-columns:minmax(300px, 5fr) 7fr; }
-  .gauche { background:var(--marine); color:#fff; padding:clamp(28px, 5vw, 64px); display:flex; flex-direction:column; justify-content:center; gap:22px; }
-  .gauche img { width:230px; background:#fff; border-radius:6px; display:block; }
-  h1 { margin:0; font-size:clamp(30px, 3.6vw, 50px); line-height:1.06; font-weight:700; font-stretch:112%; letter-spacing:-.015em; text-wrap:balance; }
-  .gauche p { margin:0; max-width:42ch; font-size:17px; color:#ffffffdb; }
-  .gauche small { font-size:13.5px; color:#ffffffbd; max-width:46ch; }
-  .droite { padding:clamp(24px, 4vw, 56px); align-self:center; }
-  .droite h2 { margin:0 0 6px; font-size:21px; font-stretch:108%; }
-  .droite > p { margin:0 0 18px; color:var(--gris); max-width:60ch; }
-  ol { list-style:none; margin:0; padding:0; border-top:1px solid var(--trait); }
-  ol button { width:100%; display:grid; grid-template-columns:12.5em 1fr auto; gap:4px 18px; align-items:baseline; text-align:left; padding:15px 8px; background:none; border:0; border-bottom:1px solid var(--trait); }
-  ol button:hover { background:color-mix(in srgb, var(--marine) 6%, #fff); }
-  ol b { font-size:16.5px; font-weight:650; color:var(--marine); }
-  ol i { font-style:normal; font-weight:600; font-size:13.5px; color:var(--marine); }
-  .droite .btn { margin-top:22px; }
+  /* attente du démarrage */
+  #accueil { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:22px; padding:24px; background:var(--marine); color:#fff; text-align:center; }
+  #accueil img { width:230px; background:#fff; border-radius:10px; }
+  #accueil p { margin:0; font-size:16px; }
 
   .btn { border:1px solid var(--marine); background:#fff; color:var(--marine); font-weight:600; padding:10px 17px; border-radius:7px; }
   .btn.plein { background:var(--marine); color:#fff; }
@@ -56,34 +43,19 @@
   dialog input[type=text] { width:100%; padding:10px 12px; border:1px solid #8b9497; border-radius:7px; }
   dialog input[type=color] { width:74px; height:40px; padding:3px; border:1px solid #8b9497; border-radius:7px; background:#fff; }
   .deux { display:flex; gap:28px; } .boutons { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
-  #etat { font-weight:600; } #etat.err { color:#ffd9c2; }
+  #etat.err { color:#ffd9c2; }
   @media (max-width:800px) {
-    #accueil { display:block; } .gauche { padding:30px 22px; gap:16px; } .droite { padding:26px 18px; }
-    ol button { grid-template-columns:1fr auto; } ol span { grid-column:1 / -1; grid-row:2; }
-    #barre { flex-wrap:wrap; padding:6px 10px; } #roles { order:2; width:100%; } #outils { margin-left:0; } #conseil { display:none; }
+    #barre { flex-wrap:wrap; padding:6px 10px; } #roles { order:2; width:100%; } #avis { display:none; }
   }
 </style>
 </head>
 <body>
 <div id="barre" hidden>
   <div id="roles" role="group" aria-label="Espace affiché"></div>
+  <span id="avis">École et noms inventés, rien n'est envoyé</span>
   <div id="outils"><button id="b-ecole">Nom et logo de l'école</button><button id="b-zero">Recommencer</button></div>
 </div>
-<div id="conseil" hidden></div>
-<main id="accueil">
-  <section class="gauche">
-    <img id="logo" alt="">
-    <h1>Les cours programmés, suivis et rattrapés au même endroit</h1>
-    <p>L'emploi du temps, le contenu de chaque séance et les heures restantes, partagés entre la direction, l'administration, les professeurs et les étudiants.</p>
-    <small id="etat" role="status">Préparation de l'école d'exemple…</small>
-  </section>
-  <section class="droite">
-    <h2>Choisir un espace</h2>
-    <p>Les cinq espaces travaillent sur les mêmes données : ce qui est fait dans l'un se voit dans les autres.</p>
-    <ol id="liste"></ol>
-    <button class="btn" id="b-ecole2">Mettre le nom et le logo de votre école</button>
-  </section>
-</main>
+<main id="accueil"><img id="logo" alt=""><p id="etat" role="status">Préparation de l'école d'exemple…</p></main>
 <iframe id="page" title="Application" hidden></iframe>
 
 <dialog id="d-ecole" aria-labelledby="t-ecole"><form method="dialog">
@@ -107,7 +79,7 @@ import { serveur } from "./base/moteur.js";
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 // ---------------------------------------------------------------- école affichée (nom, logo, couleurs)
-const DEFAUT = { nom: "Votre École", c1: "#1d4a3f", c2: "#b4621a", logo: "" }, CLE = "prototype-ecole";
+const DEFAUT = { nom: "Votre École", c1: "#212854", c2: "#d22f2c", logo: "" }, CLE = "prototype-ecole";
 let ecole = { ...DEFAUT }; try { ecole = { ...DEFAUT, ...JSON.parse(localStorage.getItem(CLE)) }; } catch {}
 const image = src => new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error("Image illisible.")); i.src = src; });
 async function dessinerLogo() {                                          // same proportions as the logo area of the app
@@ -144,28 +116,32 @@ async function appel(adresse, init = {}) {
 }
 const liens = {}, fichier = c => liens[c] ??= api.fichiers.has(c) ? URL.createObjectURL(api.fichiers.get(c)) : "#";   // files joined during the demonstration
 window.DEMO = { fichier, get ecole() { return ecole; }, habiller, fetch: appel, options: { global: { fetch: appel }, auth: { storageKey: "demo", autoRefreshToken: false, detectSessionInUrl: false,
-  storage: { getItem: k => stock[k] ?? null, setItem: (k, v) => { stock[k] = v; }, removeItem: k => { delete stock[k]; } } } } };
+  storage: { getItem: k => stock[k] ?? null, setItem: (k, v) => { stock[k] = v; situer(); }, removeItem: k => { delete stock[k]; situer(); } } } } };
 
 // ---------------------------------------------------------------- les cinq espaces
 const lire = async t => (await api.repondre("GET", new URL("https://demo.localhost/rest/v1/" + t), { authorization: "Bearer " + api.session("admin").access_token }, null))[1];
 const ESPACES = [
-  { id: "programmation", nom: "Programmation", quoi: "Prépare les emplois du temps et les publie.", page: () => "programmation.html", compte: "programmation",
-    conseil: "<b>À montrer :</b> le niveau L2 est vide. Le choisir, puis « Programmation automatique ». Les disponibilités des professeurs sont respectées et les doublons refusés." },
-  { id: "assistant", nom: "Suivi des cours", quoi: "Relit les cours de la semaine et calcule les heures restantes.", page: () => "index.html", compte: "assistant",
-    conseil: "<b>À montrer :</b> « Semaine préc. » puis « Charger » : la semaine de L1 est déjà remplie par les professeurs. Ensuite, l'onglet « Cumuls » : la logistique, deux fois annulée, a pris du retard." },
-  { id: "direction", nom: "Direction des études", quoi: "Vérifie les semaines, les renvoie ou les valide.", page: () => "index.html", compte: "direction",
-    conseil: "<b>À montrer :</b> la semaine soumise à vérifier et celle renvoyée avec une remarque." },
-  { id: "prof", nom: "Professeur", quoi: "Remplit le contenu de son cours depuis son téléphone, sans mot de passe.", page: async () => `index.html#prof=${(await lire("profs?select=jeton&nom=eq.MENSAH"))[0].jeton}`,
-    conseil: "<b>À montrer :</b> le professeur ouvre son lien personnel, écrit le contenu et les présences. La saisie arrive aussitôt dans « Suivi des cours »." },
-  { id: "etudiant", nom: "Étudiant", quoi: "Voit son planning, les changements et les devoirs.", page: async () => `etudiant.html#classe=n=${(await lire("niveaux?select=id&code=eq.L1"))[0].id}&g=GROUPE%20A&f=CG`,
-    conseil: "<b>À montrer :</b> l'emploi du temps publié et les devoirs, sans compte à créer. Un cours déprogrammé s'y voit tout de suite." },
+  { id: "accueil", nom: "Accueil", page: () => "index.html" },
+  { id: "programmation", nom: "Programmation", page: () => "programmation.html", compte: "programmation" },
+  { id: "assistant", nom: "Suivi des cours", page: () => "index.html", compte: "assistant" },
+  { id: "direction", nom: "Direction des études", page: () => "index.html", compte: "direction" },
+  { id: "prof", nom: "Professeur", page: async () => `index.html#prof=${(await lire("profs?select=jeton&nom=eq.MENSAH"))[0].jeton}` },
+  { id: "etudiant", nom: "Étudiant", page: async () => `etudiant.html#classe=n=${(await lire("niveaux?select=id&code=eq.L1"))[0].id}&g=GROUPE%20A&f=CG` },
 ];
 const cadre = $("#page"); let actif = "", tour = 0;
-function montrer(id) {
-  actif = id; $("#accueil").hidden = !!id; for (const s of ["#barre", "#conseil"]) $(s).hidden = !id; cadre.hidden = !id;
-  document.querySelectorAll("#roles button").forEach(b => b.setAttribute("aria-pressed", b.dataset.e === id));
-  $("#conseil").innerHTML = ESPACES.find(e => e.id === id)?.conseil || "";
+function montrer(id) { actif = id; document.querySelectorAll("#roles button").forEach(b => b.setAttribute("aria-pressed", b.dataset.e === id)); }
+function situer() {                                                      // the bar follows what is done inside the application
+  const l = cadre.contentWindow.location, p = l.pathname; if (!p.includes("/app/")) return;
+  const compte = stock.demo && JSON.parse(stock.demo).user.email.split("@")[0];
+  montrer(l.hash.startsWith("#prof=") ? "prof" : p.endsWith("etudiant.html") ? "etudiant" : !compte ? "accueil" : p.endsWith("programmation.html") ? "programmation" : compte === "direction" || compte === "admin" ? "direction" : "assistant");
 }
+function preparer() {                                                    // sign-in page: an account of the invented school is already typed
+  habiller(cadre.contentDocument); situer(); const d = cadre.contentDocument, mail = d.querySelector("#c-email"); if (!mail) return;
+  const remplir = e => { mail.value = (e === "programmation" ? "programmation" : "assistant") + "@votre-ecole.example"; d.querySelector("#c-mdp").value = "demonstration"; };
+  remplir(d.querySelector("[data-espace][aria-pressed=true]")?.dataset.espace);
+  d.querySelectorAll("[data-espace]").forEach(b => b.addEventListener("click", () => remplir(b.dataset.espace)));
+}
+cadre.onload = preparer;
 function ouvrir(page) { const [p, h] = page.split(/#(.*)/s); cadre.src = `app/${p}${p.includes("?") ? "&" : "?"}t=${++tour}${h ? "#" + h : ""}`; }
 async function entrer(id) {
   if (!api) return; const e = ESPACES.find(x => x.id === id);
@@ -173,12 +149,11 @@ async function entrer(id) {
   montrer(id); ouvrir(await e.page());
 }
 $("#roles").innerHTML = ESPACES.map(e => `<button data-e="${e.id}" aria-pressed="false">${esc(e.nom)}</button>`).join("");
-$("#liste").innerHTML = ESPACES.map(e => `<li><button data-e="${e.id}" disabled><b>${esc(e.nom)}</b><span>${esc(e.quoi)}</span><i>Ouvrir</i></button></li>`).join("");
 document.querySelectorAll("[data-e]").forEach(b => b.onclick = () => entrer(b.dataset.e));
 
 // ---------------------------------------------------------------- personnaliser, recommencer
 function reglerEcole() { const f = $("#d-ecole form"); f.nom.value = ecole.nom === DEFAUT.nom ? "" : ecole.nom; f.c1.value = ecole.c1; f.c2.value = ecole.c2; f.logo.value = ""; $("#e-ecole").textContent = ""; $("#d-ecole").showModal(); }
-$("#b-ecole").onclick = $("#b-ecole2").onclick = reglerEcole;
+$("#b-ecole").onclick = reglerEcole;
 const lireFichier = f => new Promise((ok, ko) => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = ko; l.readAsDataURL(f); });
 $("#d-ecole form").onsubmit = async ev => {
   const v = ev.submitter.value, f = ev.target; if (v === "non") return; ev.preventDefault();
@@ -196,10 +171,9 @@ $("#d-zero form").onsubmit = ev => { if (ev.submitter.value !== "ok") return; Ob
 // ---------------------------------------------------------------- départ
 await appliquerEcole();
 try {
-  await demarrerBase(); $("#etat").textContent = "École, professeurs et étudiants inventés. Rien n'est envoyé : tout s'efface en rechargeant la page.";
-  document.querySelectorAll("#liste button").forEach(b => b.disabled = false); document.body.dataset.pret = 1;
+  await demarrerBase(); $("#accueil").hidden = true; $("#barre").hidden = cadre.hidden = false; document.body.dataset.pret = 1;
   const p = new URLSearchParams(location.search).get("page");               // link of a professor or a class opened in its own tab
-  if (p && /^(index|programmation|etudiant)\.html([?#]|$)/.test(p)) { history.replaceState(null, "", location.pathname); montrer(p.includes("#prof=") ? "prof" : p.startsWith("etudiant") ? "etudiant" : "programmation"); ouvrir(p); }
+  if (p && /^(index|programmation|etudiant)\.html([?#]|$)/.test(p)) { history.replaceState(null, "", location.pathname); ouvrir(p); } else entrer("accueil");
 } catch (e) { console.error(e); $("#etat").className = "err"; $("#etat").textContent = "Le prototype n'a pas pu démarrer dans ce navigateur. L'ouvrir avec une version récente de Chrome ou Edge."; }
 </script>
 </body>

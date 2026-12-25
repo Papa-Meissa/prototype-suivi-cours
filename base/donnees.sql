@@ -85,3 +85,4 @@ insert into exercices (affectation_id, type, titre, consigne, echeance, par_prof
  ('COMPTABILITE GENERALE','CG-BAF','DEVOIR','Dresser le bilan d''une petite entreprise','Travail individuel, à rendre en début de séance.',6),('ANGLAIS DES AFFAIRES','CG-BAF, MC, TL-CI','EXERCICE','Écrire un message de prise de rendez-vous','Dix lignes au maximum.',9),('INTRODUCTION AU DROIT','CG-BAF, MC, TL-CI','DEVOIR','Commenter une décision de justice','Par groupes de trois.',13),
  ('COMPTABILITE GENERALE','CG-BAF','EXERCICE','Classer dix opérations en charges et produits','Entraînement, sans note.',null),('INTRODUCTION AU DROIT','CG-BAF, MC, TL-CI','SUPPORT','Plan du cours','Les six chapitres du module.',null)) v(m, f, t, ti, co, e);
 drop table d, c, lun;
+update profils set email = split_part(email, '@', 1) || '@votre-ecole.example';

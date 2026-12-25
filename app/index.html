@@ -11,8 +11,8 @@
 <script src="cumul.js"></script>
 <style>
 
-  :root { --marine:#1d4a3f; --marine-2:color-mix(in srgb, var(--marine) 86%, #fff); --rouge:#b4621a;
-          --papier:color-mix(in srgb, var(--marine) 5%, #fff); --panel:#fff; --encre:#22292c; --gris:#565f64; --trait:color-mix(in srgb, var(--marine) 16%, #fff); --champ:color-mix(in srgb, var(--marine) 24%, #fff); --teinte:color-mix(in srgb, var(--marine) 8%, #fff);
+  :root { --marine:#212854; --marine-2:color-mix(in srgb, var(--marine) 86%, #fff); --rouge:#d22f2c;
+          --papier:color-mix(in srgb, var(--marine) 5%, #fff); --panel:#fff; --encre:#1b2040; --gris:#5a6080; --trait:color-mix(in srgb, var(--marine) 16%, #fff); --champ:color-mix(in srgb, var(--marine) 24%, #fff); --teinte:color-mix(in srgb, var(--marine) 8%, #fff);
           --ok:#1c6b43; --ok-bg:#e3f1e8; --err:#b42420; --err-bg:#fbe9e8;
           --muted:var(--gris); --g:24px; --logo:150px;
           --ombre:0 0 0 1px color-mix(in srgb, var(--marine) 6%, transparent), 0 1px 2px -1px color-mix(in srgb, var(--marine) 8%, transparent), 0 4px 12px -6px color-mix(in srgb, var(--marine) 12%, transparent);
@@ -57,7 +57,7 @@
   input, select, textarea { font:inherit; font-weight:400; color:var(--encre); padding:8px 10px; border:1px solid var(--champ); border-radius:8px; background:#fff; min-width:0; }
   input:focus, select:focus, textarea:focus { outline:none; border-color:var(--marine); box-shadow:0 0 0 3px color-mix(in srgb, var(--marine) 15%, transparent); }
   input, select, textarea { transition:border-color 150ms, box-shadow 150ms; }
-  input:disabled, select:disabled, textarea:disabled { background:color-mix(in srgb, var(--marine) 4%, #fff); color:#22292c; }
+  input:disabled, select:disabled, textarea:disabled { background:color-mix(in srgb, var(--marine) 4%, #fff); color:#3d4260; }
   textarea { resize:vertical; min-height:60px; }
   .btn { font:inherit; font-size:14px; font-weight:600; padding:9px 16px; border-radius:8px; border:1px solid var(--marine); background:var(--marine); color:#fff; cursor:pointer; }
   .btn:hover { background:var(--marine-2); }
@@ -74,7 +74,7 @@
   .msg.err { display:block; background:var(--err-bg); color:var(--err); }
   .msg.ok, .msg.err { animation:apparait 240ms var(--sortie); }
   .statut { display:inline-block; padding:3px 10px; border-radius:20px; font-size:12px; font-weight:600; }
-  .st-BROUILLON { background:#fff; color:#565f64; box-shadow:inset 0 0 0 1px var(--champ); } .st-SOUMISE { background:color-mix(in srgb, var(--marine) 12%, #fff); color:var(--marine); }
+  .st-BROUILLON { background:#fff; color:#4a5070; box-shadow:inset 0 0 0 1px var(--champ); } .st-SOUMISE { background:color-mix(in srgb, var(--marine) 12%, #fff); color:var(--marine); }
   .st-VERIFIEE { background:var(--ok-bg); color:var(--ok); } .st-A_CORRIGER { background:var(--err-bg); color:var(--err); }
   .bandeau { margin-top:16px; padding:14px 16px; border-radius:10px; background:var(--teinte); }
   .bandeau > b:first-child { font-size:17px; font-stretch:112%; color:var(--marine); margin-right:6px; }

@@ -1,5 +1,5 @@
 
-:root { --marine:#1d4a3f; --marine-2:color-mix(in srgb, var(--marine) 86%, #fff); --rouge:#b4621a; --papier:color-mix(in srgb, var(--marine) 5%, #fff); --encre:#22292c; --gris:#565f64; --trait:color-mix(in srgb, var(--marine) 16%, #fff); --champ:color-mix(in srgb, var(--marine) 24%, #fff); --teinte:color-mix(in srgb, var(--marine) 8%, #fff);
+:root { --marine:#212854; --marine-2:color-mix(in srgb, var(--marine) 86%, #fff); --rouge:#d22f2c; --papier:color-mix(in srgb, var(--marine) 5%, #fff); --encre:#1b2040; --gris:#5a6080; --trait:color-mix(in srgb, var(--marine) 16%, #fff); --champ:color-mix(in srgb, var(--marine) 24%, #fff); --teinte:color-mix(in srgb, var(--marine) 8%, #fff);
         --ok:#1c6b43; --ok-bg:#e3f1e8; --err:#b42420; --err-bg:#fbe9e8; --att:#7a4b00; --att-bg:#fdf1da; --g:24px; --logo:150px;
         --ombre:0 0 0 1px color-mix(in srgb, var(--marine) 6%, transparent), 0 1px 2px -1px color-mix(in srgb, var(--marine) 8%, transparent), 0 4px 12px -6px color-mix(in srgb, var(--marine) 12%, transparent);
         --sortie:cubic-bezier(.16,1,.3,1); --douce:cubic-bezier(.2,.8,.2,1); }
